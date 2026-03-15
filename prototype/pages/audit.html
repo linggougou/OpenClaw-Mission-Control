@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Audit</title>
+    <link rel="stylesheet" href="../assets/prototype.css" />
+  </head>
+  <body class="page-body">
+    <main class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <div class="eyebrow">Audit</div>
+          <h1>Every protected action leaves a readable trail.</h1>
+          <p>The audit view is how operators explain the difference between "we changed something" and "the system is actually different now".</p>
+        </div>
+        <div class="button-group">
+          <a class="button secondary" href="../index.html#command-deck" target="_top">Back to dashboard</a>
+          <a class="button primary" href="../index.html#agent-detail" target="_top">Open related agent</a>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Timeline filters</p>
+            <p class="panel-copy">This layout favors operational triage over generic log browsing.</p>
+          </div>
+        </div>
+        <div class="pill-row">
+          <div class="pill active">All events</div>
+          <div class="pill">Apply</div>
+          <div class="pill">Restart</div>
+          <div class="pill">Rollback</div>
+          <div class="pill">Warn and error</div>
+          <div class="pill">research-chief</div>
+        </div>
+      </section>
+
+      <section class="split">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Operational timeline</p>
+              <p class="panel-copy">Newest-first events with severity and action context.</p>
+            </div>
+          </div>
+          <div class="timeline">
+            <div class="timeline-item">
+              <div class="timeline-time">01:08</div>
+              <div class="timeline-axis"><span class="node" style="background: var(--amber); box-shadow: 0 0 0 6px rgba(208, 154, 54, 0.15);"></span></div>
+              <div class="timeline-card">
+                <div class="list-row-header">
+                  <div class="row-title">Restart flagged as required</div>
+                  <div class="chip amber">warn</div>
+                </div>
+                <div class="row-copy">`research-chief` diff changed runtime-facing config fields. Apply can proceed, but restart is mandatory for full effect.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-time">01:05</div>
+              <div class="timeline-axis"><span class="node"></span></div>
+              <div class="timeline-card">
+                <div class="list-row-header">
+                  <div class="row-title">Revision created</div>
+                  <div class="chip teal">info</div>
+                </div>
+                <div class="row-copy">Revision `rev_2026_0316_02` was created from draft `draft_01` for `research-chief`.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-time">01:02</div>
+              <div class="timeline-axis"><span class="node" style="background: var(--rust); box-shadow: 0 0 0 6px rgba(199, 94, 64, 0.15);"></span></div>
+              <div class="timeline-card">
+                <div class="list-row-header">
+                  <div class="row-title">Approval boundary reached</div>
+                  <div class="chip rust">action-required</div>
+                </div>
+                <div class="row-copy">Pandas Lab attempted a protected export in `sess_pd_881`. Operator input is required before the workflow can continue.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-time">00:44</div>
+              <div class="timeline-axis"><span class="node"></span></div>
+              <div class="timeline-card">
+                <div class="list-row-header">
+                  <div class="row-title">Validation passed</div>
+                  <div class="chip mint">info</div>
+                </div>
+                <div class="row-copy">The current Research Chief draft passed schema checks with one restart-impact warning.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-time">00:41</div>
+              <div class="timeline-axis"><span class="node"></span></div>
+              <div class="timeline-card">
+                <div class="list-row-header">
+                  <div class="row-title">Draft updated</div>
+                  <div class="chip teal">info</div>
+                </div>
+                <div class="row-copy">`research-chief` draft changed model, tools, and prompt summary.</div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Selected operation</p>
+              <p class="panel-copy">One compact detail card for the active timeline item.</p>
+            </div>
+          </div>
+          <div class="list">
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Operation</div>
+                <div class="chip amber">apply-preflight</div>
+              </div>
+              <div class="row-copy">Linked to revision `rev_2026_0316_02`, created by local operator token at 01:05.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Step status</div>
+                <div class="chip mint">3 of 4 ready</div>
+              </div>
+              <div class="row-copy">Validate succeeded, diff generated, restart impact computed, apply waiting for confirmation.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Recommended action</div>
+                <div class="chip dark">operator decision</div>
+              </div>
+              <div class="row-copy">Apply during a controlled window, then verify with one post-restart message in the Chat view.</div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <p class="footer-note">Prototype page: Audit. The page favors readable cause-and-effect over raw log streaming.</p>
+    </main>
+  </body>
+</html>

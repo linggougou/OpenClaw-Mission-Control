@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chat and Sessions</title>
+    <link rel="stylesheet" href="../assets/prototype.css" />
+  </head>
+  <body class="page-body">
+    <main class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <div class="eyebrow">Chat and Sessions</div>
+          <h1>Chat parity, but designed for operators.</h1>
+          <p>The session surface keeps the conversation, tool activity, and agent context visible at the same time so operators can both interact and verify.</p>
+        </div>
+        <div class="button-group">
+          <a class="button secondary" href="../index.html#agents" target="_top">Back to roster</a>
+          <a class="button secondary" href="../index.html#agent-detail" target="_top">Open agent detail</a>
+        </div>
+      </div>
+
+      <section class="three-pane">
+        <aside class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Sessions</p>
+              <p class="panel-copy">Agent and session switching lives here.</p>
+            </div>
+            <div class="chip teal">research-chief</div>
+          </div>
+          <div class="list">
+            <div class="session-row">
+              <div class="session-row-header">
+                <div class="row-title">Weekly operations review</div>
+                <div class="chip mint">live</div>
+              </div>
+              <div class="row-copy">38 messages. Active tools: web, docs.</div>
+            </div>
+            <div class="session-row">
+              <div class="session-row-header">
+                <div class="row-title">Model upgrade dry run</div>
+                <div class="chip dark">idle</div>
+              </div>
+              <div class="row-copy">14 messages. Used to validate the new prompt behavior.</div>
+            </div>
+            <div class="session-row">
+              <div class="session-row-header">
+                <div class="row-title">Support escalation synthesis</div>
+                <div class="chip dark">archived</div>
+              </div>
+              <div class="row-copy">22 messages. No tool activity in the last hour.</div>
+            </div>
+          </div>
+        </aside>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Conversation stream</p>
+              <p class="panel-copy">Streaming output and tool events are part of one operator workflow.</p>
+            </div>
+            <div class="button-group">
+              <button class="button secondary" type="button">Stop run</button>
+              <button class="button primary" type="button">New session</button>
+            </div>
+          </div>
+
+          <div class="message-list">
+            <div class="message operator">
+              <div class="message-meta">Operator at 01:02</div>
+              <div class="message-copy">Summarize the three biggest operational risks from today's audit timeline and recommend next actions.</div>
+            </div>
+            <div class="message agent">
+              <div class="message-meta">Research Chief streaming</div>
+              <div class="message-copy">The biggest current risks are: one blocked approval in Pandas Lab, one pending release that requires restart, and one support workspace draft that has not been validated yet.</div>
+              <div class="tool-card">
+                <div class="eyebrow">Tool activity</div>
+                <div class="row-title">docs.search</div>
+                <div class="row-copy">Looked up the latest three audit events tagged with severity `warn` and `action-required`.</div>
+              </div>
+            </div>
+            <div class="message agent">
+              <div class="message-meta">Research Chief streaming</div>
+              <div class="message-copy">Recommended next actions: approve or reject the Pandas export, apply the Research Chief model upgrade during a controlled window, and validate the Support Scout workspace draft before it drifts further from live config.</div>
+            </div>
+          </div>
+
+          <div class="composer">
+            <div class="badge-group">
+              <div class="chip dark">Agent: Research Chief</div>
+              <div class="chip dark">Session: sess_rc_2042</div>
+              <div class="chip mint">Streaming enabled</div>
+            </div>
+            <textarea spellcheck="false">Compare the operational risk of releasing now versus waiting until the end of the current session.</textarea>
+            <div class="button-group">
+              <button class="button primary" type="button">Send message</button>
+              <button class="button secondary" type="button">Inject note</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Session context</p>
+              <p class="panel-copy">The sidebar keeps runtime context visible while chatting.</p>
+            </div>
+          </div>
+          <div class="list">
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Current agent status</div>
+                <div class="chip amber">pending-apply</div>
+              </div>
+              <div class="row-copy">Live session is healthy, but desired config and observed runtime have diverged.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Tool lane</div>
+                <div class="chip teal">2 active tools</div>
+              </div>
+              <div class="row-copy">`web.search` and `docs.search` are healthy. No blocked calls in this session.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Release risk</div>
+                <div class="chip amber">restart after apply</div>
+              </div>
+              <div class="row-copy">If you decide to apply the draft, the restart adapter will run after config apply completes.</div>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <p class="footer-note">Prototype page: Chat and Sessions. The design keeps agent context visible while preserving a first-class conversation experience.</p>
+    </main>
+  </body>
+</html>

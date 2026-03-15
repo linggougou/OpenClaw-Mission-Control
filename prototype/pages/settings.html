@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings</title>
+    <link rel="stylesheet" href="../assets/prototype.css" />
+  </head>
+  <body class="page-body">
+    <main class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <div class="eyebrow">Settings</div>
+          <h1>Control Room</h1>
+          <p>This page makes wiring, restart policy, and safety posture explicit so the operator understands not just what the system can do, but what it is allowed to do.</p>
+        </div>
+        <div class="button-group">
+          <a class="button secondary" href="../index.html#command-deck" target="_top">Back to dashboard</a>
+          <a class="button primary" href="../index.html#agent-detail" target="_top">Return to release flow</a>
+        </div>
+      </div>
+
+      <section class="grid-2">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Connectivity</p>
+              <p class="panel-copy">The environment should explain itself clearly before any write action is allowed.</p>
+            </div>
+            <button class="button secondary" type="button">Test connection</button>
+          </div>
+          <div class="checklist">
+            <div class="check-row">
+              <div>
+                <div class="row-title">Gateway URL</div>
+                <div class="row-copy mono">ws://127.0.0.1:18789</div>
+              </div>
+              <div class="chip mint">connected</div>
+            </div>
+            <div class="check-row">
+              <div>
+                <div class="row-title">Config source</div>
+                <div class="row-copy">Current config and schema can be read from the active OpenClaw environment.</div>
+              </div>
+              <div class="chip mint">connected</div>
+            </div>
+            <div class="check-row">
+              <div>
+                <div class="row-title">Usage source</div>
+                <div class="row-copy">Token and cost data can be partially inferred, but not all sources are wired yet.</div>
+              </div>
+              <div class="chip amber">partial</div>
+            </div>
+            <div class="check-row">
+              <div>
+                <div class="row-title">Memory source</div>
+                <div class="row-copy">Visible in roadmap, intentionally deferred from MVP editing scope.</div>
+              </div>
+              <div class="chip dark">not connected</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Restart strategy</p>
+              <p class="panel-copy">The product should never hide how restarts happen.</p>
+            </div>
+            <div class="chip amber">systemd active</div>
+          </div>
+          <div class="list">
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Recommended for MVP</div>
+                <div class="chip mint">manual + systemd</div>
+              </div>
+              <div class="row-copy">Manual is the safest baseline. Systemd is the first automation target for controlled local deployments.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Active config</div>
+                <div class="chip dark mono">openclaw.service</div>
+              </div>
+              <div class="row-copy">Health check timeout: 45,000 ms. Post-restart chat verification recommended.</div>
+            </div>
+            <div class="button-group">
+              <button class="button primary" type="button">Edit restart strategy</button>
+              <button class="button secondary" type="button">Switch to manual mode</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="grid-2">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Safety gates</p>
+              <p class="panel-copy">The operator should understand the current write posture at a glance.</p>
+            </div>
+          </div>
+          <div class="toggle-grid">
+            <div class="toggle-card">
+              <div class="list-row-header">
+                <div class="row-title">Read-only mode</div>
+                <div class="toggle"></div>
+              </div>
+              <div class="row-copy">Disabled because this prototype environment is demonstrating the write-capable release path.</div>
+            </div>
+            <div class="toggle-card">
+              <div class="list-row-header">
+                <div class="row-title">Local token auth</div>
+                <div class="toggle on"></div>
+              </div>
+              <div class="row-copy">Enabled for all protected routes and operator actions.</div>
+            </div>
+            <div class="toggle-card">
+              <div class="list-row-header">
+                <div class="row-title">Approval actions</div>
+                <div class="toggle"></div>
+              </div>
+              <div class="row-copy">Still blocked by default. Visible, but not promoted into MVP control flow.</div>
+            </div>
+            <div class="toggle-card">
+              <div class="list-row-header">
+                <div class="row-title">Live import</div>
+                <div class="toggle"></div>
+              </div>
+              <div class="row-copy">Explicitly disabled. Out of scope for the first release train.</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="panel-title">Environment notes</p>
+              <p class="panel-copy">Human-readable operational context belongs here, not buried in deployment docs.</p>
+            </div>
+          </div>
+          <div class="list">
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Current advice</div>
+                <div class="chip amber">controlled release window</div>
+              </div>
+              <div class="row-copy">Apply the Research Chief model upgrade during a quiet session boundary, then verify with one live chat exchange.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Open questions</div>
+                <div class="chip dark">design-time</div>
+              </div>
+              <div class="row-copy">Decide whether MVP should expose raw config editing by default or behind an advanced toggle.</div>
+            </div>
+            <div class="list-row">
+              <div class="list-row-header">
+                <div class="row-title">Post-MVP</div>
+                <div class="chip dark">deferred</div>
+              </div>
+              <div class="row-copy">Multiple environments, tasks, approvals, docs, memory, usage, and collaboration can all layer on top once the core loop is solid.</div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <p class="footer-note">Prototype page: Settings. The page turns environment wiring and mutation risk into operator-facing language.</p>
+    </main>
+  </body>
+</html>

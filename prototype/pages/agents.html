@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agents</title>
+    <link rel="stylesheet" href="../assets/prototype.css" />
+  </head>
+  <body class="page-body">
+    <main class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <div class="eyebrow">Agents</div>
+          <h1>One roster. Two truths. Zero guesswork.</h1>
+          <p>The roster is where operators see the whole field: desired config, observed runtime state, pending drafts, and the fastest path into edit or chat.</p>
+        </div>
+        <div class="button-group">
+          <a class="button secondary" href="../index.html#command-deck" target="_top">Back to Command Deck</a>
+          <a class="button primary" href="../index.html#agent-detail" target="_top">Open highlighted agent</a>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Roster controls</p>
+            <p class="panel-copy">The MVP keeps filters lightweight but practical.</p>
+          </div>
+          <div class="chip teal">8 total agents</div>
+        </div>
+        <div class="pill-row">
+          <div class="pill active">All agents</div>
+          <div class="pill">Healthy</div>
+          <div class="pill">Attention</div>
+          <div class="pill">Running</div>
+          <div class="pill">Pending apply</div>
+          <div class="pill">Workspace: main</div>
+          <div class="pill">Model: gpt-5.4</div>
+        </div>
+      </section>
+
+      <section class="grid-3">
+        <article class="panel">
+          <div class="agent-row">
+            <div class="agent-row-header">
+              <div class="row-title">Research Chief</div>
+              <div class="chip amber">pending-apply</div>
+            </div>
+            <div class="badge-group">
+              <div class="chip dark">gpt-5.4</div>
+              <div class="chip dark">/workspaces/main</div>
+              <div class="chip dark">3 tools</div>
+            </div>
+            <div class="row-copy">Primary planning and synthesis lead. Draft exists and restart will be required after apply.</div>
+            <div class="metric-grid">
+              <div class="metric-card">
+                <div class="eyebrow">Observed</div>
+                <div class="value">Running</div>
+                <div class="status-line"><span class="dot teal"></span> sess_rc_2042</div>
+              </div>
+              <div class="metric-card">
+                <div class="eyebrow">Heartbeat</div>
+                <div class="value mono">12s ago</div>
+                <div class="status-line"><span class="dot mint"></span> No recent errors</div>
+              </div>
+            </div>
+            <div class="button-group">
+              <a class="button secondary" href="../index.html#chat" target="_top">Open chat</a>
+              <a class="button primary" href="../index.html#agent-detail" target="_top">Open detail</a>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="agent-row">
+            <div class="agent-row-header">
+              <div class="row-title">Pandas Lab</div>
+              <div class="chip rust">degraded</div>
+            </div>
+            <div class="badge-group">
+              <div class="chip dark">gpt-5.4-mini</div>
+              <div class="chip dark">/workspaces/data</div>
+              <div class="chip dark">python heavy</div>
+            </div>
+            <div class="row-copy">Healthy connection, but one tool policy boundary is blocking progress in the active session.</div>
+            <div class="metric-grid">
+              <div class="metric-card">
+                <div class="eyebrow">Observed</div>
+                <div class="value">Blocked</div>
+                <div class="status-line"><span class="dot rust"></span> approval queue</div>
+              </div>
+              <div class="metric-card">
+                <div class="eyebrow">Next step</div>
+                <div class="value mono">approve</div>
+                <div class="status-line"><span class="dot amber"></span> data export</div>
+              </div>
+            </div>
+            <div class="button-group">
+              <a class="button secondary" href="../index.html#chat" target="_top">Inspect session</a>
+              <a class="button secondary" href="../index.html#audit" target="_top">Open timeline</a>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="agent-row">
+            <div class="agent-row-header">
+              <div class="row-title">Support Scout</div>
+              <div class="chip dark">online-idle</div>
+            </div>
+            <div class="badge-group">
+              <div class="chip dark">gpt-5.4-mini</div>
+              <div class="chip dark">/workspaces/support</div>
+              <div class="chip dark">draft saved</div>
+            </div>
+            <div class="row-copy">No active session. Workspace update is saved but not yet validated. Good example of "saved" versus "live".</div>
+            <div class="metric-grid">
+              <div class="metric-card">
+                <div class="eyebrow">Observed</div>
+                <div class="value">Idle</div>
+                <div class="status-line"><span class="dot mint"></span> Ready for chat</div>
+              </div>
+              <div class="metric-card">
+                <div class="eyebrow">Draft state</div>
+                <div class="value mono">00:11</div>
+                <div class="status-line"><span class="dot amber"></span> not validated</div>
+              </div>
+            </div>
+            <div class="button-group">
+              <a class="button secondary" href="../index.html#agent-detail" target="_top">Open detail</a>
+              <a class="button secondary" href="../index.html#chat" target="_top">Open chat</a>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Roster table</p>
+            <p class="panel-copy">A denser table layout for operators who prefer scanning rows over cards.</p>
+          </div>
+        </div>
+        <div class="table">
+          <div class="table-row header">
+            <div>Agent</div>
+            <div>Desired</div>
+            <div>Status</div>
+            <div>Current work</div>
+            <div>Heartbeat</div>
+            <div>Next action</div>
+          </div>
+          <div class="table-row">
+            <div><strong>Research Chief</strong><br /><span class="subtle">Primary planner</span></div>
+            <div><span class="mono">gpt-5.4</span><br /><span class="subtle">main workspace</span></div>
+            <div><div class="chip amber">pending-apply</div></div>
+            <div>Weekly operations review</div>
+            <div><span class="mono">12s ago</span></div>
+            <div><a class="button secondary" href="../index.html#agent-detail" target="_top">Review diff</a></div>
+          </div>
+          <div class="table-row">
+            <div><strong>Pandas Lab</strong><br /><span class="subtle">Data specialist</span></div>
+            <div><span class="mono">gpt-5.4-mini</span><br /><span class="subtle">data workspace</span></div>
+            <div><div class="chip rust">degraded</div></div>
+            <div>Waiting for approval</div>
+            <div><span class="mono">19s ago</span></div>
+            <div><a class="button secondary" href="../index.html#chat" target="_top">Open session</a></div>
+          </div>
+          <div class="table-row">
+            <div><strong>Design Desk</strong><br /><span class="subtle">UI and prototype</span></div>
+            <div><span class="mono">gpt-5.4</span><br /><span class="subtle">design workspace</span></div>
+            <div><div class="chip mint">online-idle</div></div>
+            <div>No active session</div>
+            <div><span class="mono">2m ago</span></div>
+            <div><a class="button secondary" href="../index.html#chat" target="_top">Start chat</a></div>
+          </div>
+          <div class="table-row">
+            <div><strong>Support Scout</strong><br /><span class="subtle">Support triage</span></div>
+            <div><span class="mono">gpt-5.4-mini</span><br /><span class="subtle">support workspace</span></div>
+            <div><div class="chip dark">online-idle</div></div>
+            <div>Draft pending validation</div>
+            <div><span class="mono">44s ago</span></div>
+            <div><a class="button secondary" href="../index.html#agent-detail" target="_top">Validate</a></div>
+          </div>
+        </div>
+      </section>
+
+      <p class="footer-note">Prototype page: Agents. The roster emphasizes desired-versus-observed state and operator-speed actions.</p>
+    </main>
+  </body>
+</html>

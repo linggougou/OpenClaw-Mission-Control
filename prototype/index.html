@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenClaw Mission Control Prototype</title>
+    <link rel="stylesheet" href="assets/prototype.css" />
+  </head>
+  <body class="shell-body">
+    <div class="shell">
+      <aside class="shell-panel shell-left">
+        <div class="brand-mark">
+          <div class="brand-badge">M</div>
+          <div class="brand-copy">
+            <div class="eyebrow">OpenClaw Operator Console</div>
+            <h1>Mission Control</h1>
+            <p>High-fidelity static prototype for MVP planning and frontend mapping.</p>
+          </div>
+        </div>
+
+        <div class="chip teal">Prototype mode</div>
+
+        <nav class="nav-group" aria-label="Primary">
+          <button class="nav-item active" data-page="command-deck" type="button">
+            <span class="nav-icon">CD</span>
+            <span class="nav-label">Command Deck</span>
+            <span class="nav-meta">P0</span>
+          </button>
+          <button class="nav-item" data-page="agents" type="button">
+            <span class="nav-icon">AG</span>
+            <span class="nav-label">Agents</span>
+            <span class="nav-meta">P0</span>
+          </button>
+          <button class="nav-item" data-page="agent-detail" type="button">
+            <span class="nav-icon">AD</span>
+            <span class="nav-label">Agent Detail</span>
+            <span class="nav-meta">P0</span>
+          </button>
+          <button class="nav-item" data-page="chat" type="button">
+            <span class="nav-icon">CH</span>
+            <span class="nav-label">Chat and Sessions</span>
+            <span class="nav-meta">P0</span>
+          </button>
+          <button class="nav-item" data-page="audit" type="button">
+            <span class="nav-icon">AU</span>
+            <span class="nav-label">Audit</span>
+            <span class="nav-meta">P0</span>
+          </button>
+          <button class="nav-item" data-page="settings" type="button">
+            <span class="nav-icon">ST</span>
+            <span class="nav-label">Settings</span>
+            <span class="nav-meta">P0</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-block">
+          <div class="eyebrow">Core loop</div>
+          <div class="stack" style="margin-top: 10px;">
+            <div class="micro-item">
+              <div class="micro-title">Inspect</div>
+              <div class="micro-copy">Command Deck, Agents, and Chat show runtime truth without raw payload overload.</div>
+            </div>
+            <div class="micro-item">
+              <div class="micro-title">Change</div>
+              <div class="micro-copy">Agent Detail and Settings expose safe drafts, diff previews, and restart rules.</div>
+            </div>
+            <div class="micro-item">
+              <div class="micro-title">Verify</div>
+              <div class="micro-copy">Audit and live state surfaces prove whether a change really became effective.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-block">
+          <div class="eyebrow">Module coverage</div>
+          <div class="micro-list" style="margin-top: 12px;">
+            <div class="micro-item">
+              <div class="micro-title">Included now</div>
+              <div class="micro-copy">Command Deck, Agents, Agent Detail, Chat, Audit, Settings</div>
+            </div>
+            <div class="micro-item">
+              <div class="micro-title">Deferred to post-MVP</div>
+              <div class="micro-copy">Collaboration, Tasks, Approvals, Docs, Memory, Usage</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="shell-main">
+        <section class="shell-panel topbar">
+          <div class="topbar-title">
+            <div class="eyebrow">Live shell</div>
+            <h2 data-shell-title>Command Deck</h2>
+            <p data-shell-description>System health, live pressure, release queue, and quick navigation into the highest-risk operator tasks.</p>
+          </div>
+          <div class="topbar-actions">
+            <a class="button secondary" href="../docs/PRD.md">Read PRD</a>
+            <a class="button secondary" href="../docs/TECHNICAL_ARCHITECTURE.md">Review architecture</a>
+            <a class="button primary" href="../docs/MVP_IMPLEMENTATION_PLAN.md">Follow MVP slices</a>
+          </div>
+        </section>
+
+        <section class="shell-panel shell-stage">
+          <div class="frame-toolbar">
+            <div class="frame-dots">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <div class="frame-label mono">prototype/index.html using iframe composition</div>
+          </div>
+          <iframe class="prototype-frame" data-prototype-frame src="pages/command-deck.html" title="Mission Control prototype page"></iframe>
+        </section>
+      </main>
+
+      <aside class="shell-panel shell-right">
+        <section class="rail-card">
+          <div class="eyebrow">Design direction</div>
+          <h3 class="rail-title">Operator editorial UI</h3>
+          <p class="rail-copy">Warm control-room surfaces, high-contrast status chips, layered glass cards, and expressive serif display typography. The interface is meant to feel intentional rather than generic admin panel output.</p>
+        </section>
+
+        <section class="rail-card">
+          <div class="eyebrow">Prototype goals</div>
+          <div class="metric-list">
+            <div class="metric-item">
+              <span class="metric-label">Core modules mapped</span>
+              <span class="metric-value">6 / 6</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">MVP flow visible</span>
+              <span class="metric-value">inspect-change-verify</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">HTML entry strategy</span>
+              <span class="metric-value">iframe shell</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">Reusable files</span>
+              <span class="metric-value">split pages</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="rail-card">
+          <div class="eyebrow">Build handoff</div>
+          <div class="micro-list" style="margin-top: 12px;">
+            <div class="micro-item">
+              <div class="micro-title">Route mapping</div>
+              <div class="micro-copy">Each page maps cleanly to the planned React routes and feature modules.</div>
+            </div>
+            <div class="micro-item">
+              <div class="micro-title">Component extraction</div>
+              <div class="micro-copy">Cards, chips, timeline items, status strips, and tables can be lifted into a shared UI package.</div>
+            </div>
+            <div class="micro-item">
+              <div class="micro-title">Backend alignment</div>
+              <div class="micro-copy">The prototype mirrors the API and data model docs, so the visual surfaces already imply the server contracts.</div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script src="assets/shell.js"></script>
+  </body>
+</html>
