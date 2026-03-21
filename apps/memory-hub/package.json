@@ -1,0 +1,31 @@
+{
+  "name": "@openclaw-mission-control/memory-hub",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:init": "tsx src/scripts/apply-postgres-schema.ts",
+    "db:seed:demo": "tsx src/scripts/seed-postgres-demo.ts",
+    "db:bootstrap:demo": "tsx src/scripts/bootstrap-postgres-demo.ts",
+    "db:compact": "tsx src/scripts/compact-ingestion-events.ts",
+    "db:backfill:promotions": "tsx src/scripts/backfill-memory-promotions.ts",
+    "db:promotions:list": "tsx src/scripts/list-pending-promotions.ts",
+    "db:promotions:review": "tsx src/scripts/review-memory-promotion.ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@openclaw-mission-control/shared": "workspace:*",
+    "fastify": "^5.2.1",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.13",
+    "@types/pg": "^8.15.6",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  }
+}

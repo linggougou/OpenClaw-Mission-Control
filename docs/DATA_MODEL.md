@@ -8,6 +8,11 @@ The key constraint is simple:
 
 OpenClaw owns runtime truth. Mission Control owns drafts, revisions, operations, audit, and operator-side metadata.
 
+Future memory integration follows the same rule:
+
+- Memory Hub owns canonical machine memory
+- Mission Control stores memory-facing projections, annotations, moderation state, and sync metadata only when those records are product-owned
+
 ## 2. Domain Entities
 
 ### GatewayConnection
@@ -122,6 +127,47 @@ Key fields:
 - `key`
 - `valueJson`
 - `updatedAt`
+
+### MemorySummaryView
+
+Operator-facing projection of memory state for an agent or entity.
+
+Key fields:
+
+- `scopeType`
+- `scopeId`
+- `workingSummary`
+- `openLoopCount`
+- `recentEpisodeCount`
+- `stableFactCount`
+- `sourceStatus`
+- `lastIndexedAt`
+
+### MemoryAnnotation
+
+Operator-owned annotation or moderation decision attached to a memory object.
+
+Key fields:
+
+- `memoryAnnotationId`
+- `targetType`
+- `targetId`
+- `annotationType`
+- `body`
+- `createdAt`
+- `createdBy`
+
+### MemorySyncState
+
+Tracks synchronization and freshness for external memory providers.
+
+Key fields:
+
+- `providerKey`
+- `status`
+- `lastSuccessfulSyncAt`
+- `lastCursor`
+- `detailsJson`
 
 ## 3. Lifecycle Enums
 
@@ -266,6 +312,70 @@ Indexes:
 - index on (`entity_type`, `entity_id`, `timestamp`)
 - index on (`severity`, `timestamp`)
 
+## 5. Future Memory-Related Product Tables
+
+Mission Control should not mirror the canonical contents of Memory Hub into SQLite. It may, however, persist product-owned metadata around memory workflows.
+
+Recommended future tables:
+
+## `memory_annotations`
+
+Stores operator annotations and moderation notes for memory objects.
+
+Columns:
+
+- `id` TEXT PRIMARY KEY
+- `environment_id` TEXT NOT NULL
+- `target_type` TEXT NOT NULL
+- `target_id` TEXT NOT NULL
+- `annotation_type` TEXT NOT NULL
+- `body` TEXT
+- `created_by` TEXT
+- `created_at` TEXT NOT NULL
+
+Indexes:
+
+- index on (`environment_id`, `target_type`, `target_id`)
+
+## `memory_sync_state`
+
+Stores read-model freshness and connectivity state for external memory providers.
+
+Columns:
+
+- `provider_key` TEXT PRIMARY KEY
+- `environment_id` TEXT NOT NULL
+- `status` TEXT NOT NULL
+- `last_successful_sync_at` TEXT
+- `last_cursor` TEXT
+- `details_json` TEXT
+- `updated_at` TEXT NOT NULL
+
+Indexes:
+
+- index on (`environment_id`, `status`)
+
+## `memory_saved_queries`
+
+Stores operator-owned saved searches and filter presets.
+
+Columns:
+
+- `id` TEXT PRIMARY KEY
+- `environment_id` TEXT NOT NULL
+- `name` TEXT NOT NULL
+- `scope_json` TEXT
+- `query_json` TEXT NOT NULL
+- `created_by` TEXT
+- `created_at` TEXT NOT NULL
+- `updated_at` TEXT NOT NULL
+
+Indexes:
+
+- index on (`environment_id`, `created_at`)
+
+For the canonical memory-plane schema, see [Memory Hub Architecture](./MEMORY_HUB_ARCHITECTURE.md).
+
 ## `settings`
 
 Stores server-local settings.
@@ -288,7 +398,7 @@ Columns:
 - `value_json` TEXT NOT NULL
 - `updated_at` TEXT NOT NULL
 
-## 5. Entity Relationships
+## 6. Entity Relationships
 
 ```mermaid
 erDiagram
@@ -299,7 +409,7 @@ erDiagram
     OPERATIONS ||--o{ AUDIT_EVENTS : "emits"
 ```
 
-## 6. Projection Objects
+## 7. Projection Objects
 
 Not every frontend object should be stored directly. Several important contracts are computed projections.
 
@@ -330,7 +440,7 @@ Built from:
 - local draft and revision history
 - latest audit items
 
-## 7. Revision Rules
+## 8. Revision Rules
 
 - A draft is mutable.
 - A revision is immutable.
@@ -339,14 +449,14 @@ Built from:
 - The previously applied revision becomes `superseded`.
 - A rollback creates a new operation and can mark the reverted-to revision as active again without mutating its original contents.
 
-## 8. Operation Rules
+## 9. Operation Rules
 
 - Every apply creates an `apply` operation.
 - If restart is required, the apply operation may spawn or link to a `restart` operation.
 - Validation can be represented as a standalone `validate` operation when the user requests explicit validation.
 - Rollback creates a `rollback` operation and must emit corresponding audit events.
 
-## 9. Audit Event Taxonomy
+## 10. Audit Event Taxonomy
 
 Suggested event types:
 
@@ -367,7 +477,7 @@ Suggested event types:
 - `session.message_sent`
 - `settings.restart_strategy_updated`
 
-## 10. Environment Model
+## 11. Environment Model
 
 The MVP supports one environment, but the schema should carry `environment_id` now to avoid painful retrofits later.
 
@@ -375,7 +485,7 @@ Suggested default:
 
 - `environment_id = "local-primary"`
 
-## 11. Fields That Must Stay Out Of SQLite
+## 12. Fields That Must Stay Out Of SQLite
 
 Avoid persisting these by default:
 
@@ -387,7 +497,7 @@ Avoid persisting these by default:
 
 If they are ever stored, they need explicit product justification and a stronger retention policy.
 
-## 12. Suggested Migration Order
+## 13. Suggested Migration Order
 
 1. `settings`
 2. `config_drafts`
@@ -396,8 +506,11 @@ If they are ever stored, they need explicit product justification and a stronger
 5. `operation_steps`
 6. `audit_events`
 7. `ui_preferences`
+8. `memory_annotations`
+9. `memory_sync_state`
+10. `memory_saved_queries`
 
-## 13. Example Apply Sequence
+## 14. Example Apply Sequence
 
 1. User updates draft for `research-chief`
 2. Draft row in `config_drafts` is updated
@@ -409,7 +522,7 @@ If they are ever stored, they need explicit product justification and a stronger
 8. On success, revision becomes `applied`
 9. Draft is retained for continuity or cleared based on product policy
 
-## 14. Recommended Retention Policy
+## 15. Recommended Retention Policy
 
 - keep all audit events for the lifetime of the environment unless storage pressure becomes real
 - keep all revisions until explicit cleanup tooling exists

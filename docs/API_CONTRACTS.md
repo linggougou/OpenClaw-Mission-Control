@@ -142,6 +142,12 @@ Returns the current operator summary for the Command Deck.
 }
 ```
 
+The `sources.memory` field should describe Memory Hub connectivity, not only file-backed memory visibility. Valid examples include:
+
+- `connected`: Mission Control can query Memory Hub successfully
+- `partial`: read-only file-backed memory is available but the full Memory Hub is not fully connected
+- `not_connected`: no memory source is currently reachable
+
 ## 6. Agent Endpoints
 
 ### `GET /api/agents`
@@ -238,6 +244,8 @@ Returns a single operator-grade agent detail view.
   }
 }
 ```
+
+Future versions should extend the agent detail payload with an optional `memory` block rather than forcing the frontend to join memory data manually.
 
 ### `POST /api/agents`
 
@@ -379,7 +387,81 @@ Rolls back to a previous successful revision.
 }
 ```
 
-## 7. Session And Chat Endpoints
+## 7. Memory Endpoints
+
+Memory remains a Mission Control API concern from the browser's perspective. The browser should never talk directly to Redis, Postgres, or any memory service.
+
+### `GET /api/memory/overview`
+
+Returns platform-level memory health and queue status.
+
+Suggested response highlights:
+
+- source connectivity
+- indexing freshness
+- recent promotion volume
+- recent recall volume
+- warning banners for disconnected or degraded memory sources
+
+### `GET /api/agents/:agentId/memory`
+
+Returns the operator-grade memory view for one agent.
+
+Suggested response sections:
+
+- working summary
+- open loops
+- recent episodes
+- stable facts and preferences
+- recall highlights
+- source health
+
+### `GET /api/agents/:agentId/memory/episodes`
+
+Returns recent episodic memory objects for one agent with filters by time window, project, or severity.
+
+### `GET /api/entities/:entityType/:entityId/memory`
+
+Returns memory associated with one entity such as a task, project, document, artifact, channel account, or incident.
+
+### `GET /api/memory/search`
+
+Provides unified search across file-backed docs, episodic memory, semantic memory, and artifact metadata.
+
+Suggested response shape:
+
+- matched items
+- item type
+- score
+- source
+- related entities
+- snippet or summary
+
+### `GET /api/memory/recalls/:recallId`
+
+Returns a recall explanation object for operator debugging.
+
+Suggested response sections:
+
+- query intent
+- recalled items
+- ranking factors
+- suppressed items
+- final context pack summary
+
+### `POST /api/memory/annotations`
+
+Creates an operator annotation, label, or moderation note against a memory object.
+
+### `POST /api/memory/promotions/:candidateId/approve`
+
+Approves a candidate promotion into long-term semantic memory.
+
+### `POST /api/memory/promotions/:candidateId/reject`
+
+Rejects a candidate promotion into long-term semantic memory.
+
+## 8. Session And Chat Endpoints
 
 ### `GET /api/sessions`
 
@@ -424,7 +506,7 @@ Stops the current generation for a session if supported.
 }
 ```
 
-## 8. Audit And Operations Endpoints
+## 9. Audit And Operations Endpoints
 
 ### `GET /api/audit`
 
@@ -470,7 +552,7 @@ Returns step-by-step status for one operation.
 }
 ```
 
-## 9. Settings Endpoints
+## 10. Settings Endpoints
 
 ### `GET /api/settings/connectivity`
 
@@ -490,7 +572,7 @@ Changes restart-strategy configuration.
 }
 ```
 
-## 10. WebSocket Contracts
+## 11. WebSocket Contracts
 
 The browser subscribes to one Mission Control WebSocket and receives normalized events.
 
@@ -514,8 +596,11 @@ The browser subscribes to one Mission Control WebSocket and receives normalized 
 - `chat.run_finished`
 - `operation.updated`
 - `audit.event_created`
+- `memory.summary_updated`
+- `memory.source_status_changed`
+- `memory.annotation_created`
 
-## 11. Protected Operation List
+## 12. Protected Operation List
 
 The following endpoints must require local token auth:
 
@@ -526,9 +611,12 @@ The following endpoints must require local token auth:
 - `POST /api/agents/:agentId/rollback`
 - `POST /api/chat/send`
 - `POST /api/chat/abort`
+- `POST /api/memory/annotations`
+- `POST /api/memory/promotions/:candidateId/approve`
+- `POST /api/memory/promotions/:candidateId/reject`
 - `PATCH /api/settings/restart-strategy`
 
-## 12. Versioning Strategy
+## 13. Versioning Strategy
 
 - Start with unversioned internal APIs while the product is pre-release.
 - Once the frontend and backend contracts stabilize, introduce `/api/v1`.

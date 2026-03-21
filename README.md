@@ -37,6 +37,11 @@ OpenClaw already exposes powerful runtime and control capabilities, but day-to-d
 - [Information Architecture](docs/INFORMATION_ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Technical Architecture](docs/TECHNICAL_ARCHITECTURE.md)
+- [Memory Hub Architecture](docs/MEMORY_HUB_ARCHITECTURE.md)
+- [Memory Hub Connectivity](docs/MEMORY_HUB_CONNECTIVITY.md)
+- [Memory Hub Implementation Plan](docs/MEMORY_HUB_IMPLEMENTATION_PLAN.md)
+- [System Boundaries And Storage Strategy](docs/SYSTEM_BOUNDARIES_AND_STORAGE_STRATEGY.md)
+- [Next Development Plan](docs/NEXT_DEVELOPMENT_PLAN.md)
 - [MVP Implementation Plan](docs/MVP_IMPLEMENTATION_PLAN.md)
 - [API Contracts](docs/API_CONTRACTS.md)
 - [Data Model](docs/DATA_MODEL.md)
@@ -47,6 +52,7 @@ OpenClaw already exposes powerful runtime and control capabilities, but day-to-d
 
 - `apps/web`: React + Vite frontend scaffold
 - `apps/server`: Fastify backend scaffold
+- `apps/memory-hub`: standalone Memory Hub scaffold for remote provider mode
 - `packages/shared`: shared types and schemas
 - `docs`: product and engineering specs
 - `prototype`: iframe-based high-fidelity product prototype
@@ -55,6 +61,12 @@ OpenClaw already exposes powerful runtime and control capabilities, but day-to-d
 
 - `pnpm dev:web`
 - `pnpm dev:server`
+- `pnpm dev:memory-hub`
+- `pnpm dev:memory-hub:postgres`
+- `pnpm db:memory-hub:init`
+- `pnpm db:memory-hub:seed`
+- `pnpm db:memory-hub:bootstrap`
+- `pnpm dev:server:remote-hub`
 - `pnpm dev`
 - `pnpm build`
 - `pnpm typecheck`

@@ -4,6 +4,9 @@
 
 The project should be delivered in layers. Each layer must produce a usable operator improvement rather than a purely technical milestone.
 
+All future persistence work should remain aligned with [System Boundaries And Storage Strategy](./SYSTEM_BOUNDARIES_AND_STORAGE_STRATEGY.md).
+The current 3-to-6 week execution order is defined in [Next Development Plan](./NEXT_DEVELOPMENT_PLAN.md).
+
 ## 2. Phase 0: Project Foundation
 
 ### Goal
@@ -84,12 +87,15 @@ Expand from core control into daily OpenClaw operations.
 - Usage and cost
 - Health alerts and action queue
 - Docs and memory
+- Memory Hub read integration
+- Recall explainability and memory source health
 
 ### Exit Criteria
 
 - Operators can understand cross-agent workflows
 - Operators can trace task and approval blockers
 - Operators can identify cost or context-risk hotspots
+- Operators can inspect what an agent remembers and why a memory was recalled
 
 ## 6. Phase 4: Team-Grade Operations
 
@@ -145,3 +151,5 @@ The next project document should define:
 - Runtime adapters
 - Data model for config revisions, operations, and audit
 - MVP implementation slices
+
+The memory and knowledge-system direction is defined in [Memory Hub Architecture](./MEMORY_HUB_ARCHITECTURE.md).

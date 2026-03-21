@@ -4,6 +4,8 @@
 
 The system should provide an operator-grade web console on top of OpenClaw without becoming a second runtime.
 
+For storage ownership and database selection across OpenClaw, Memory Hub, and Mission Control, the canonical decision is documented in [System Boundaries And Storage Strategy](./SYSTEM_BOUNDARIES_AND_STORAGE_STRATEGY.md).
+
 The architecture must preserve a few hard rules:
 
 - OpenClaw remains the runtime source of truth
@@ -98,9 +100,13 @@ flowchart LR
     A["Browser UI"] --> B["Mission Control Web App"]
     B --> C["Mission Control API Server"]
     C --> D["OpenClaw Gateway"]
+    C --> K["Memory Hub API"]
     C --> E["OpenClaw Config Source"]
     C --> F["Restart Adapter"]
     C --> G["SQLite"]
+    K --> L["Redis / Working Memory"]
+    K --> M["Postgres + pgvector / Episodic + Semantic Memory"]
+    K --> N["Cold Store / Files + Artifacts"]
     D --> H["Sessions, chat, status, presence, config APIs"]
     E --> I["openclaw config files or official config surfaces"]
     F --> J["manual/systemd/custom restart path"]
@@ -131,6 +137,15 @@ The architecture intentionally separates live truth from product-owned truth.
 - current config
 - config schema
 
+### Memory Hub-Owned Truth
+
+- canonical machine memory
+- episodic summaries
+- semantic facts and preferences
+- entity and relation graph
+- recall traces and promotion history
+- artifact metadata and cold-store references
+
 ### Mission Control-Owned Truth
 
 - config drafts
@@ -143,7 +158,7 @@ The architecture intentionally separates live truth from product-owned truth.
 
 ### Important Rule
 
-Mission Control should not create a shadow source of truth for all runtime state. It should project runtime state into operator-friendly views, not replace it.
+Mission Control should not create a shadow source of truth for all runtime state, and it should not absorb canonical machine memory into product-owned SQLite. It should project runtime state and memory state into operator-friendly views, not replace them.
 
 ## 7. High-Level Runtime Flow
 
@@ -173,6 +188,7 @@ The backend should be modular from the start. A recommended split is:
 
 - `api`: Fastify routes, request validation, response shaping
 - `gateway-client`: OpenClaw Gateway transport and message handling
+- `memory-client`: Memory Hub transport, query, and moderation calls
 - `projections`: desired-plus-observed state composition
 - `config-engine`: draft validation, diffing, apply, rollback
 - `restart-engine`: restart orchestration and adapters
@@ -181,6 +197,8 @@ The backend should be modular from the start. A recommended split is:
 - `storage`: SQLite schema, repositories, migrations
 - `auth`: local token gate and future operator identity hooks
 - `files`: safe file readers for docs, memory, or config-adjacent resources
+
+For the detailed memory architecture and delivery plan, see [Memory Hub Architecture](./MEMORY_HUB_ARCHITECTURE.md).
 
 ## 9. Frontend Modules
 

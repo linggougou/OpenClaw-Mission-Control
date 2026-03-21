@@ -7,11 +7,26 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "dev": "pnpm --filter @openclaw-mission-control/shared build && pnpm --parallel --filter @openclaw-mission-control/web --filter @openclaw-mission-control/server dev",
-    "dev:web": "pnpm --filter @openclaw-mission-control/shared build && pnpm --filter @openclaw-mission-control/web dev",
-    "dev:server": "pnpm --filter @openclaw-mission-control/shared build && pnpm --filter @openclaw-mission-control/server dev",
-    "clean": "pnpm -r clean"
+    "build": "corepack pnpm -r build",
+    "test:e2e": "corepack pnpm --filter @openclaw-mission-control/server test:e2e",
+    "test:e2e:web": "playwright test",
+    "typecheck": "corepack pnpm -r typecheck",
+    "dev": "corepack pnpm --filter @openclaw-mission-control/shared build && corepack pnpm --parallel --filter @openclaw-mission-control/web --filter @openclaw-mission-control/server dev",
+    "dev:memory-hub": "corepack pnpm --filter @openclaw-mission-control/shared build && corepack pnpm --filter @openclaw-mission-control/memory-hub dev",
+    "dev:memory-hub:postgres": "corepack pnpm --filter @openclaw-mission-control/shared build && MEMORY_HUB_PROVIDER=postgres corepack pnpm --filter @openclaw-mission-control/memory-hub dev",
+    "db:memory-hub:init": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:init",
+    "db:memory-hub:seed": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:seed:demo",
+    "db:memory-hub:bootstrap": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:bootstrap:demo",
+    "db:memory-hub:compact": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:compact",
+    "db:memory-hub:backfill-promotions": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:backfill:promotions",
+    "db:memory-hub:list-pending-promotions": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:promotions:list",
+    "db:memory-hub:review-promotion": "corepack pnpm --filter @openclaw-mission-control/memory-hub db:promotions:review",
+    "dev:server:remote-hub": "corepack pnpm --filter @openclaw-mission-control/shared build && MISSION_CONTROL_MEMORY_PROVIDER=remote_hub MEMORY_HUB_BASE_URL=${MEMORY_HUB_BASE_URL:-http://127.0.0.1:8788} corepack pnpm --filter @openclaw-mission-control/server dev",
+    "dev:web": "corepack pnpm --filter @openclaw-mission-control/shared build && corepack pnpm --filter @openclaw-mission-control/web dev",
+    "dev:server": "corepack pnpm --filter @openclaw-mission-control/shared build && corepack pnpm --filter @openclaw-mission-control/server dev",
+    "clean": "corepack pnpm -r clean"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
   }
 }

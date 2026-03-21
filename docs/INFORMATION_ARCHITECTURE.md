@@ -110,6 +110,10 @@ Make one agent fully inspectable and controllable.
 ### Docs And Memory Surface
 
 - Agent-scoped file views
+- Working-memory summary
+- Recent episodes and open loops
+- Long-term facts, preferences, and policies
+- Recall explanation and source provenance
 - Readable status for missing or disconnected sources
 
 ### Audit Surface
@@ -192,8 +196,11 @@ Give operators and builders a scoped workspace for agent-attached knowledge.
 
 - Shared docs
 - Agent docs
+- Working-memory state
+- Episodic timeline
 - Daily memory
 - Long-term memory
+- Recall inspector
 - Source connectivity state
 
 ### Primary Actions
