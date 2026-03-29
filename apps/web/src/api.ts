@@ -33,11 +33,14 @@ import {
   OperationListResponseSchema,
   OperatorProfileResponseSchema,
   OperatorProfileUpdateRequestSchema,
+  QueueTaskDetailResponseSchema,
   RestartStrategyResponseSchema,
   RestartStrategyUpdateRequestSchema,
   SessionApprovalRequestSchema,
   SessionApprovalResponseSchema,
   SessionCreateResponseSchema,
+  TeamSmokeLatestReportResponseSchema,
+  TeamSmokeRecentReportsResponseSchema,
   type ThinkingLevel,
   MemoryOverviewResponseSchema,
   MemorySearchResponseSchema,
@@ -98,8 +101,248 @@ function buildQueryString(input: Record<string, string | number | undefined>) {
   return query ? `?${query}` : "";
 }
 
+const TeamWorkflowStateSchema = z.enum([
+  "inbox",
+  "doing",
+  "blocked",
+  "review",
+  "done"
+]);
+
+const TeamWorkflowRecentHandoffSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["audit", "operation", "session", "task"]),
+  title: z.string(),
+  body: z.string(),
+  meta: z.string(),
+  occurredAt: z.string(),
+  agentId: z.string(),
+  sessionId: z.string().nullable()
+});
+
+const TeamWorkflowBacklogItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["session", "promotion", "task"]),
+  state: z.enum(["blocked", "review"]),
+  title: z.string(),
+  owner: z.string(),
+  reason: z.string(),
+  updatedAt: z.string(),
+  agentId: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  promotionKey: z.string().optional(),
+  refs: z.array(
+    z.object({
+      kind: z.enum(["agent", "session", "promotion", "task"]),
+      id: z.string(),
+      label: z.string()
+    })
+  )
+});
+
+const TeamWorkflowTaskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  path: z.string(),
+  state: TeamWorkflowStateSchema,
+  owner: z.string().nullable(),
+  blocker: z.string().nullable(),
+  nextAction: z.string().nullable(),
+  updatedAt: z.string()
+});
+
+const TeamWorkflowLaneSchema = z.object({
+  agentId: z.string(),
+  agentName: z.string(),
+  role: z.string(),
+  owner: z.string(),
+  model: z.string(),
+  workspace: z.string(),
+  status: z.enum([
+    "online-idle",
+    "online-running",
+    "degraded",
+    "disconnected",
+    "restarting",
+    "pending-apply",
+    "config-error"
+  ]),
+  workflowState: TeamWorkflowStateSchema,
+  workflowLabel: z.string(),
+  blockedReason: z.string().nullable(),
+  nextAction: z.string(),
+  recentHandoff: TeamWorkflowRecentHandoffSchema.nullable(),
+  activeTask: TeamWorkflowTaskSchema.nullable(),
+  queueTasks: z.array(TeamWorkflowTaskSchema).default([]),
+  session: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      statusLabel: z.string(),
+      summary: z.string(),
+      updatedAtMs: z.number(),
+      operator: z.string()
+    })
+    .nullable(),
+  reviewBacklogCount: z.number(),
+  reviewBacklogRefs: z.array(z.string()),
+  priorityScore: z.number()
+});
+
+const TeamWorkflowReadModelSchema = z.object({
+  generatedAt: z.string(),
+  sourceMode: z.enum(["local_projection", "remote_hub"]),
+  sourceStatus: z.enum(["connected", "partial"]),
+  sourceNote: z.string(),
+  summary: z.object({
+    totalLanes: z.number(),
+    inboxLanes: z.number(),
+    doingLanes: z.number(),
+    blockedLanes: z.number(),
+    reviewLanes: z.number(),
+    doneLanes: z.number(),
+    reviewBacklogCount: z.number(),
+    recentHandoffs: z.number()
+  }),
+  lanes: z.array(TeamWorkflowLaneSchema),
+  reviewBacklog: z.array(TeamWorkflowBacklogItemSchema),
+  recentHandoffs: z.array(TeamWorkflowRecentHandoffSchema)
+});
+
+const TeamWorkflowLaneDetailSchema = TeamWorkflowLaneSchema.extend({
+  reviewBacklog: z.array(TeamWorkflowBacklogItemSchema),
+  recentAudits: z.array(
+    z.object({
+      id: z.string().optional(),
+      operationId: z.string().optional(),
+      kind: z.string().optional(),
+      occurredAt: z.string().optional(),
+      time: z.string(),
+      title: z.string(),
+      actor: z.string(),
+      target: z.string(),
+      result: z.string(),
+      tone: z.enum(["teal", "amber", "rust", "mint", "dark"]),
+      detail: z.string(),
+      sessionId: z.string().optional(),
+      sessionKey: z.string().optional(),
+      agentId: z.string().optional(),
+      runId: z.string().optional(),
+      messagePreview: z.string().optional()
+    })
+  ),
+  recentOperations: z.array(
+    z.object({
+      operationId: z.string(),
+      type: z.string(),
+      status: z.string(),
+      triggeredBy: z.string(),
+      agentId: z.string().nullable(),
+      sessionId: z.string().nullable(),
+      revisionId: z.string().nullable(),
+      startedAt: z.string(),
+      finishedAt: z.string().nullable(),
+      summary: z.string(),
+      nextStep: z.string().optional(),
+      error: z.string().optional()
+    })
+  )
+});
+
+const TeamWorkflowResponseSchema = z.object({
+  ok: z.literal(true),
+  requestId: z.string(),
+  data: TeamWorkflowReadModelSchema
+});
+
+const TeamWorkflowLaneResponseSchema = z.object({
+  ok: z.literal(true),
+  requestId: z.string(),
+  data: TeamWorkflowLaneDetailSchema
+});
+
 export async function getSystemSummary() {
   const payload = await fetchJson("/api/system/summary", SystemSummaryResponseSchema);
+  return payload.data;
+}
+
+export async function getTeamWorkflow() {
+  const payload = await fetchJson("/api/team/workflow", TeamWorkflowResponseSchema);
+  return {
+    ...payload.data,
+    lanes: payload.data.lanes.map((lane) => ({
+      ...lane,
+      queueTasks: lane.queueTasks ?? []
+    }))
+  };
+}
+
+export async function getTeamWorkflowLane(agentId: string) {
+  const payload = await fetchJson(
+    `/api/team/workflow/${agentId}`,
+    TeamWorkflowLaneResponseSchema
+  );
+  return {
+    ...payload.data,
+    queueTasks: payload.data.queueTasks ?? []
+  };
+}
+
+export async function getLatestTeamSmokeResult() {
+  const payload = await fetchJson(
+    "/api/team/smoke/latest",
+    TeamSmokeLatestReportResponseSchema
+  );
+  return payload.data;
+}
+
+export async function getRecentTeamSmokeReports(limit = 6) {
+  const query = buildQueryString({
+    limit
+  });
+  const payload = await fetchJson(
+    `/api/team/smoke/recent${query}`,
+    TeamSmokeRecentReportsResponseSchema
+  );
+  return payload.data;
+}
+
+export async function getQueueTaskDetail(input: { taskId: string; taskPath?: string | null }) {
+  const identifier =
+    input.taskId.trim() ||
+    input.taskPath?.trim().split("/").pop()?.replace(/\.md$/i, "") ||
+    null;
+
+  if (!identifier) {
+    throw new Error("读取 queue task 详情失败。");
+  }
+
+  const payload = await fetchJson(
+    `/api/queue/tasks/${encodeURIComponent(identifier)}`,
+    QueueTaskDetailResponseSchema
+  );
+  return payload.data;
+}
+
+export async function updateQueueTaskState(input: {
+  taskId: string;
+  state: "inbox" | "doing" | "blocked" | "review" | "done";
+  note?: string;
+  actor?: string;
+}) {
+  const payload = await fetchJson(
+    `/api/queue/tasks/${encodeURIComponent(input.taskId)}/state`,
+    QueueTaskDetailResponseSchema,
+    {
+      method: "PATCH",
+      body: {
+        state: input.state,
+        ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+        ...(input.actor?.trim() ? { actor: input.actor.trim() } : {})
+      }
+    }
+  );
+
   return payload.data;
 }
 
@@ -222,6 +465,23 @@ export async function updateApprovalSettings(input: {
     decision: "approved" | "rejected";
     scope: string;
     note: string;
+    usageCount?: number;
+    lastMatchedAt?: string | null;
+  }>;
+  archivedRules?: Array<{
+    id?: string;
+    label: string;
+    topic:
+      | "export_permission"
+      | "restart_verify"
+      | "config_release"
+      | "approval_policy"
+      | "general";
+    decision: "approved" | "rejected";
+    scope: string;
+    note: string;
+    usageCount?: number;
+    lastMatchedAt?: string | null;
   }>;
 }) {
   const parsed = ApprovalSettingsUpdateRequestSchema.parse(input);

@@ -3,8 +3,15 @@ import {
   diffLineClassName,
   formatDateTimeLabel,
   getAuditEventKey,
+  getApprovalDecisionLabel,
+  getApprovalRuleRecommendationHint,
+  getApprovalRuleSummary,
+  getApprovalTopicLabel,
+  classifyApprovalTopic,
+  getRecommendedApprovalRules,
   getCurrentOperationStep,
   getFailedOperationStep,
+  getSessionApprovalState,
   getNextStepLabel,
   getOperationDiagnosis,
   getOperationStatusMeta,
@@ -27,8 +34,14 @@ import type {
   OperationStreamState,
   OperationTypeFilter,
   PaginationMeta,
+  SessionApprovalDecision,
+  SessionApprovalDraftOverrides,
   SessionRecord
 } from "../console-types";
+import type {
+  ApprovalHistoryEntry,
+  ApprovalRule
+} from "@openclaw-mission-control/shared";
 
 type AuditViewProps = {
   agents: AgentRecord[];
@@ -57,6 +70,19 @@ type AuditViewProps = {
   isLoadingSelectedRevision: boolean;
   operationDetailError: string | null;
   selectedRevisionError: string | null;
+  auditDirectActionState: {
+    action: "validate" | "apply" | "restart" | null;
+    status: "idle" | "running" | "succeeded" | "failed";
+    message: string | null;
+    operationId: string | null;
+    nextStep: string | null;
+  };
+  approvalRules: ApprovalRule[];
+  approvalHistory: ApprovalHistoryEntry[];
+  approvalActionError: string | null;
+  approvalActionNotice: string | null;
+  approvalBusySessionId: string | null;
+  approvalBusyDecision: SessionApprovalDecision | null;
   onLogAgentFilterChange: (value: string) => void;
   onClearFilters: () => void;
   onAuditKindFilterChange: (value: AuditKindFilter) => void;
@@ -75,7 +101,25 @@ type AuditViewProps = {
   onFocusAgentRecords: (agentId: string) => void;
   onOpenAgentDetail: (agentId: string) => void;
   onFocusLinkedEvent: (eventKey: string) => void;
+  onRetryValidateAgent: (agentId: string) => void;
+  onRetryApplyAgent: (agentId: string) => void;
+  onRetryRestartAgent: (agentId: string) => void;
+  onResolveSessionApproval: (
+    session: SessionRecord,
+    decision: SessionApprovalDecision,
+    overrides?: SessionApprovalDraftOverrides
+  ) => void;
 };
+
+function getApprovalRuleActivityLabel(rule: ApprovalRule) {
+  if (rule.usageCount <= 0) {
+    return "还没命中过，先按场景试一次。";
+  }
+
+  return `命中 ${rule.usageCount} 次 · 最近命中 ${formatDateTimeLabel(
+    rule.lastMatchedAt ?? rule.updatedAt
+  )}`;
+}
 
 export function AuditView({
   agents,
@@ -104,6 +148,13 @@ export function AuditView({
   isLoadingSelectedRevision,
   operationDetailError,
   selectedRevisionError,
+  auditDirectActionState,
+  approvalRules,
+  approvalHistory,
+  approvalActionError,
+  approvalActionNotice,
+  approvalBusySessionId,
+  approvalBusyDecision,
   onLogAgentFilterChange,
   onClearFilters,
   onAuditKindFilterChange,
@@ -121,7 +172,11 @@ export function AuditView({
   onOpenTarget,
   onFocusAgentRecords,
   onOpenAgentDetail,
-  onFocusLinkedEvent
+  onFocusLinkedEvent,
+  onRetryValidateAgent,
+  onRetryApplyAgent,
+  onRetryRestartAgent,
+  onResolveSessionApproval
 }: AuditViewProps) {
   const noAuditEventsCopy = "没查到事件。先清空筛选，或切到全部智能体。";
   const noOperationEventsCopy = "没查到操作。先清空筛选，或放宽类型/状态。";
@@ -148,11 +203,168 @@ export function AuditView({
   const selectedOperationSession = selectedOperationDetail?.sessionId
     ? sessions.find((session) => session.id === selectedOperationDetail.sessionId) ?? null
     : null;
+  const selectedOperationSessionFromEvent = selectedAuditEvent?.sessionId
+    ? sessions.find((session) => session.id === selectedAuditEvent.sessionId) ?? null
+    : null;
+  const approvalSession = selectedOperationSession ?? selectedOperationSessionFromEvent;
+  const selectedOperationSessionApproval = selectedOperationSession
+    ? getSessionApprovalState(selectedOperationSession)
+    : null;
+  const selectedOperationApprovalState =
+    selectedOperationSessionApproval ??
+    (selectedOperationDetail?.type === "approval.resolve" || selectedAuditEvent?.kind === "session.approval"
+      ? {
+          status: "blocked" as const,
+          decision: null,
+          scope: null,
+          reason:
+            approvalSession?.summary ??
+            selectedOperationSession?.summary ??
+            selectedOperationDetail?.summary ??
+            linkedAuditEvent?.detail ??
+            "当前审批待处理",
+          recommendation: "先按推荐确认范围后处理。"
+        }
+      : null);
+  const selectedOperationSessionApprovalLabel = selectedOperationSessionApproval
+    ? selectedOperationSessionApproval.decision
+      ? getApprovalDecisionLabel(selectedOperationSessionApproval.decision)
+      : "已处理"
+    : "未命中";
+  const selectedOperationRecommendedRule = approvalSession
+    ? getRecommendedApprovalRules(approvalSession, approvalRules, approvalHistory, 1)[0] ??
+      null
+    : null;
+  const isApprovalActionBusy =
+    approvalSession !== null && approvalBusySessionId === approvalSession.id;
   const selectedRevisionChangeLines =
     selectedRevisionDetail?.changes.flatMap((change) => [
       `- ${getRevisionFieldLabel(change.path)}: ${change.before}`,
       `+ ${getRevisionFieldLabel(change.path)}: ${change.after}`
     ]) ?? [];
+  const selectedOperationActionLead = selectedOperationDetail
+    ? selectedOperationDetail.status === "failed"
+      ? "这条操作已经失败，先回对象页排障，再回来补审计证据。"
+      : selectedOperationDetail.type === "approval.resolve"
+        ? "这是审批回写结果，先打开会话确认是继续放行还是补说明。"
+        : selectedOperationDetail.type === "rollback"
+          ? "这是回滚链路，先打开对象核对目标版本，再看对应修订。"
+          : selectedOperationDetail.type === "restart"
+            ? "这是重启链路，先打开对象复核恢复状态，再检查验证结果。"
+            : selectedOperationDetail.type === "validate"
+              ? "这是校验链路，先打开对象看草稿差异，再决定是否应用。"
+              : "先按关联对象继续处理，再回审计确认链路是否闭合。"
+    : "";
+  const selectedOperationPrimaryTargetIsSession =
+    selectedOperationDetail?.type === "approval.resolve" ||
+    selectedOperationDetail?.type?.startsWith("chat") ||
+    selectedOperationDetail?.type === "session.new";
+  const selectedOperationPrimaryActionLabel = selectedOperationPrimaryTargetIsSession
+    ? "打开会话继续处理"
+    : selectedOperationDetail?.status === "failed"
+      ? "打开对象并排障"
+      : "打开对象并核对修订";
+  const selectedOperationFailureGuide = selectedOperationDetail
+    ? selectedOperationDetail.status === "failed"
+      ? selectedOperationDetail.type === "validate"
+        ? {
+            label: "校验失败先处理什么",
+            lead: "先回对象页修草稿，再重新校验，别在审计里反复确认同一条失败。",
+            detail:
+              selectedOperationFailedStep?.detail ??
+              "先核对校验报错字段，再决定继续修改还是放弃这版草稿。",
+            primaryLabel: "回对象改草稿",
+            primaryTarget: "agent" as const,
+            secondaryLabel: selectedOperationDetail.sessionId ? "打开关联会话" : null,
+            secondaryTarget: selectedOperationDetail.sessionId ? ("session" as const) : null
+          }
+        : selectedOperationDetail.type === "restart"
+          ? {
+              label: "重启失败先处理什么",
+              lead: "先回对象页确认重启策略和恢复信号，再决定是重试还是切人工。",
+              detail:
+                selectedOperationFailedStep?.detail ??
+                "systemd 或自定义命令没有形成闭环，先核对策略和恢复窗口。",
+              primaryLabel: "回对象看恢复态",
+              primaryTarget: "agent" as const,
+              secondaryLabel: selectedOperationDetail.sessionId ? "打开关联会话" : null,
+              secondaryTarget: selectedOperationDetail.sessionId ? ("session" as const) : null
+            }
+          : selectedOperationPrimaryTargetIsSession
+            ? {
+                label: "会话失败先处理什么",
+                lead: "先回失败会话看最后一轮输出，再决定重发、补说明还是人工接手。",
+                detail:
+                  selectedOperationFailedStep?.detail ??
+                  selectedOperationDetail.summary,
+                primaryLabel: "打开会话排查",
+                primaryTarget: "session" as const,
+                secondaryLabel: selectedOperationAgent ? "打开对象详情" : null,
+                secondaryTarget: selectedOperationAgent ? ("agent" as const) : null
+              }
+            : {
+                label: "失败链路先处理什么",
+                lead: "先回对象页处理根因，再回来确认审计记录是不是补齐了。",
+                detail:
+                  selectedOperationFailedStep?.detail ??
+                  selectedOperationDetail.summary,
+                primaryLabel: "打开对象排障",
+                primaryTarget: "agent" as const,
+                secondaryLabel: selectedOperationDetail.sessionId ? "打开关联会话" : null,
+                secondaryTarget: selectedOperationDetail.sessionId ? ("session" as const) : null
+              }
+      : null
+    : null;
+  const isAuditDirectActionRunning = auditDirectActionState.status === "running";
+  const currentAuditActionLabel =
+    auditDirectActionState.action === "validate"
+      ? "草稿校验"
+      : auditDirectActionState.action === "apply"
+        ? "配置应用"
+        : auditDirectActionState.action === "restart"
+          ? "重启流程"
+          : "直接处置";
+  const auditDirectActionStatusTone =
+    auditDirectActionState.status === "running"
+      ? "amber"
+      : auditDirectActionState.status === "succeeded"
+        ? "mint"
+        : auditDirectActionState.status === "failed"
+          ? "rust"
+          : "dark";
+  const auditDirectActionStatusLabel =
+    auditDirectActionState.status === "running"
+      ? "执行中"
+      : auditDirectActionState.status === "succeeded"
+        ? "已切到新流水"
+        : auditDirectActionState.status === "failed"
+          ? "执行失败"
+          : "等待执行";
+  const focusCurrentFailureRuns = () => {
+    if (!selectedOperationDetail || selectedOperationDetail.status !== "failed") {
+      return;
+    }
+
+    onOperationTypeFilterChange(selectedOperationDetail.type);
+    onOperationStatusFilterChange("failed");
+    onOperationQueryChange(
+      selectedOperationDetail.sessionId ??
+        selectedOperationDetail.agentId ??
+        selectedOperationDetail.revisionId ??
+        ""
+    );
+
+    if (selectedOperationDetail.agentId) {
+      onLogAgentFilterChange(selectedOperationDetail.agentId);
+    }
+  };
+  const selectedOperationApprovalLead = selectedOperationApprovalState
+    ? selectedOperationApprovalState.status === "blocked"
+      ? "这是审批回写入口，先按推荐确认范围，再直接批准或驳回。"
+      : selectedOperationApprovalState.decision === "approved"
+        ? "这条审批已经放行，回到会话确认后续输出。"
+        : "这条审批已经驳回，回到会话补说明或改方案。"
+    : null;
 
   return (
     <div className="view-stack">
@@ -663,104 +875,408 @@ export function AuditView({
                 </strong>
               </div>
             </div>
-            <div className="detail-action-band">
-              {selectedOperationDetail.sessionId ? (
-                <button
-                  className="action-button primary small"
-                  onClick={() => onOpenTarget(selectedOperationDetail.sessionId!)}
-                  type="button"
-                >
-                  去审批
-                </button>
-              ) : null}
-              {selectedOperationAgent ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onOpenAgentDetail(selectedOperationAgent.id)}
-                  type="button"
-                >
-                  去回滚对象
-                </button>
-              ) : null}
-              {selectedOperationDetail.agentId ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onFocusAgentRecords(selectedOperationDetail.agentId!)}
-                  type="button"
-                >
-                  只看该对象记录
-                </button>
-              ) : null}
-              {selectedOperationSession ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onOpenTarget(selectedOperationSession.id)}
-                  type="button"
-                >
-                  打开关联会话
-                </button>
-              ) : null}
-              {linkedAuditEvent &&
-              selectedAuditEvent &&
-              getAuditEventKey(linkedAuditEvent) !== getAuditEventKey(selectedAuditEvent) ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onFocusLinkedEvent(getAuditEventKey(linkedAuditEvent))}
-                  type="button"
-                >
-                  定位关联事件
-                </button>
-              ) : null}
+            {auditDirectActionState.status !== "idle" ? (
+              <div
+                className={
+                  auditDirectActionState.status === "failed"
+                    ? "composer-banner error"
+                    : "composer-banner"
+                }
+              >
+                <div className="detail-action-band detail-action-band--direct">
+                  <div className="detail-action-lead">
+                    <span className="comparison-label">审计台直接处置状态</span>
+                    <strong>{`${currentAuditActionLabel} · ${auditDirectActionStatusLabel}`}</strong>
+                    <p>
+                      {auditDirectActionState.message ??
+                        "这条处置还没开始执行。"}
+                      {auditDirectActionState.operationId
+                        ? ` · 操作号 ${auditDirectActionState.operationId}`
+                        : ""}
+                      {auditDirectActionState.nextStep
+                        ? ` · 下一动作 ${getNextStepLabel(auditDirectActionState.nextStep)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <ToneChip tone={auditDirectActionStatusTone} label={auditDirectActionStatusLabel} />
+                </div>
+              </div>
+            ) : null}
+            {!selectedOperationDetail && selectedOperationApprovalState ? (
+              <div className="composer-card approval-console">
+                <div className="composer-head">
+                  <div>
+                    <div className="composer-title">推荐处置</div>
+                    <p>操作详情还在读取，先直接处理这条审批。</p>
+                  </div>
+                  <ToneChip tone="amber" label="等待审批" />
+                </div>
+                <div className="detail-action-band detail-action-band--direct">
+                  <div className="detail-action-lead">
+                    <span className="comparison-label">审计台处置建议</span>
+                    <strong>{selectedOperationApprovalLead}</strong>
+                    <p>{selectedOperationApprovalState.reason}</p>
+                  </div>
+                  <div className="detail-action-buttons">
+                    <button
+                      className="action-button primary small"
+                      disabled={isApprovalActionBusy}
+                      onClick={() =>
+                        onResolveSessionApproval(
+                          approvalSession!,
+                          "approved",
+                          selectedOperationRecommendedRule
+                            ? {
+                                scope: selectedOperationRecommendedRule.scope,
+                                note: selectedOperationRecommendedRule.note
+                              }
+                            : undefined
+                        )
+                      }
+                      type="button"
+                    >
+                      {isApprovalActionBusy && approvalBusyDecision === "approved"
+                        ? "批准中..."
+                        : "批准继续执行"}
+                    </button>
+                    <button
+                      className="action-button secondary small"
+                      disabled={isApprovalActionBusy}
+                      onClick={() =>
+                        onResolveSessionApproval(
+                          approvalSession!,
+                          "rejected",
+                          selectedOperationRecommendedRule
+                            ? {
+                                scope: selectedOperationRecommendedRule.scope,
+                                note: selectedOperationRecommendedRule.note
+                              }
+                            : undefined
+                        )
+                      }
+                      type="button"
+                    >
+                      {isApprovalActionBusy && approvalBusyDecision === "rejected"
+                        ? "驳回中..."
+                        : "驳回并回写"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            {selectedOperationApprovalState ? (
+              <div className="composer-card approval-console">
+                <div className="composer-head">
+                  <div>
+                    <div className="composer-title">推荐处置</div>
+                    <p>
+                      {selectedOperationApprovalState.status === "blocked"
+                        ? "先按推荐套用范围，再直接批准或驳回。"
+                        : "这条审批已经回写，主要看结果和后续动作。"}
+                    </p>
+                  </div>
+                  <ToneChip
+                    tone={
+                      selectedOperationApprovalState.status === "blocked"
+                        ? "amber"
+                        : selectedOperationApprovalState.decision === "approved"
+                          ? "mint"
+                          : "amber"
+                    }
+                    label={
+                      selectedOperationApprovalState.status === "blocked"
+                        ? "等待审批"
+                        : selectedOperationSessionApprovalLabel
+                    }
+                  />
+                </div>
+                {approvalActionError ? (
+                  <div className="composer-banner error">{approvalActionError}</div>
+                ) : null}
+                {approvalActionNotice ? (
+                  <div className="composer-banner">{approvalActionNotice}</div>
+                ) : null}
+                <div className="detail-pairs compact">
+                  <div>
+                    <span>处理状态</span>
+                    <strong>
+                      {selectedOperationApprovalState.status === "blocked"
+                        ? "待处理"
+                        : selectedOperationSessionApprovalLabel}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>当前场景</span>
+                    <strong>
+                      {getApprovalTopicLabel(
+                        classifyApprovalTopic(
+                          [
+                            selectedOperationApprovalState.reason,
+                            selectedOperationApprovalState.recommendation,
+                            selectedOperationApprovalState.scope,
+                            selectedOperationSession?.summary ?? "",
+                            selectedOperationSession?.title ?? ""
+                          ]
+                            .filter(Boolean)
+                            .join(" ")
+                        )
+                      )}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>范围</span>
+                    <strong>{selectedOperationApprovalState.scope ?? "沿用当前请求"}</strong>
+                  </div>
+                </div>
+                {selectedOperationApprovalState.status === "blocked" ? (
+                  <>
+                    {selectedOperationRecommendedRule ? (
+                      <div className="note-item">
+                        <strong>
+                          {selectedOperationRecommendedRule.label}
+                          <span>
+                            {" "}
+                            · {getApprovalDecisionLabel(selectedOperationRecommendedRule.decision)} ·{" "}
+                            {getApprovalTopicLabel(selectedOperationRecommendedRule.topic)}
+                          </span>
+                        </strong>
+                        <p>{getApprovalRuleSummary(selectedOperationRecommendedRule)}</p>
+                        <div className="composer-meta">
+                          <span>{getApprovalRuleActivityLabel(selectedOperationRecommendedRule)}</span>
+                          <span>
+                            {getApprovalRuleRecommendationHint(
+                              selectedOperationRecommendedRule,
+                              approvalSession!,
+                              approvalHistory
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="empty-note">这条审批还没命中现成规则，先按会话上下文手动处理。</div>
+                    )}
+                    <div className="detail-action-band detail-action-band--direct">
+                      <div className="detail-action-lead">
+                        <span className="comparison-label">审计台处置建议</span>
+                        <strong>{selectedOperationApprovalLead}</strong>
+                        <p>{selectedOperationApprovalState.reason}</p>
+                      </div>
+                      <div className="detail-action-buttons">
+                        <button
+                          className="action-button primary small"
+                          disabled={isApprovalActionBusy}
+                          onClick={() =>
+                            onResolveSessionApproval(approvalSession!, "approved", selectedOperationRecommendedRule
+                              ? {
+                                  scope: selectedOperationRecommendedRule.scope,
+                                  note: selectedOperationRecommendedRule.note
+                                }
+                              : undefined)
+                          }
+                          type="button"
+                        >
+                          {isApprovalActionBusy && approvalBusyDecision === "approved"
+                            ? "批准中..."
+                            : "批准继续执行"}
+                        </button>
+                        <button
+                          className="action-button secondary small"
+                          disabled={isApprovalActionBusy}
+                          onClick={() =>
+                            onResolveSessionApproval(approvalSession!, "rejected", selectedOperationRecommendedRule
+                              ? {
+                                  scope: selectedOperationRecommendedRule.scope,
+                                  note: selectedOperationRecommendedRule.note
+                                }
+                              : undefined)
+                          }
+                          type="button"
+                        >
+                          {isApprovalActionBusy && approvalBusyDecision === "rejected"
+                            ? "驳回中..."
+                            : "驳回并回写"}
+                        </button>
+                        <button
+                          className="action-button secondary small"
+                          onClick={() => onOpenTarget(approvalSession!.id)}
+                          type="button"
+                        >
+                          打开会话核对
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+            {selectedOperationFailureGuide ? (
+              <div className="detail-action-band detail-action-band--direct">
+                <div className="detail-action-lead">
+                  <span className="comparison-label">{selectedOperationFailureGuide.label}</span>
+                  <strong>{selectedOperationFailureGuide.lead}</strong>
+                  <p>{selectedOperationFailureGuide.detail}</p>
+                </div>
+                <div className="detail-action-buttons">
+                  {selectedOperationFailureGuide.primaryTarget === "session" &&
+                  selectedOperationDetail.sessionId ? (
+                    <button
+                      className="action-button primary small"
+                      onClick={() => onOpenTarget(selectedOperationDetail.sessionId!)}
+                      type="button"
+                    >
+                      {selectedOperationFailureGuide.primaryLabel}
+                    </button>
+                  ) : selectedOperationAgent ? (
+                    <button
+                      className="action-button primary small"
+                      onClick={() => onOpenAgentDetail(selectedOperationAgent.id)}
+                      type="button"
+                    >
+                      {selectedOperationFailureGuide.primaryLabel}
+                    </button>
+                  ) : null}
+                  {selectedOperationFailureGuide.secondaryTarget === "session" &&
+                  selectedOperationDetail.sessionId ? (
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => onOpenTarget(selectedOperationDetail.sessionId!)}
+                      type="button"
+                    >
+                      {selectedOperationFailureGuide.secondaryLabel}
+                    </button>
+                  ) : selectedOperationFailureGuide.secondaryTarget === "agent" &&
+                    selectedOperationAgent ? (
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => onOpenAgentDetail(selectedOperationAgent.id)}
+                      type="button"
+                    >
+                      {selectedOperationFailureGuide.secondaryLabel}
+                    </button>
+                  ) : null}
+                  {selectedOperationDetail.agentId &&
+                  selectedOperationDetail.type === "validate" ? (
+                    <button
+                      className="action-button secondary small"
+                      disabled={isAuditDirectActionRunning}
+                      onClick={() => onRetryValidateAgent(selectedOperationDetail.agentId!)}
+                      type="button"
+                    >
+                      {isAuditDirectActionRunning && auditDirectActionState.action === "validate"
+                        ? "校验中..."
+                        : "重新校验草稿"}
+                    </button>
+                  ) : null}
+                  {selectedOperationDetail.agentId &&
+                  selectedOperationDetail.type === "apply" ? (
+                    <button
+                      className="action-button secondary small"
+                      disabled={isAuditDirectActionRunning}
+                      onClick={() => onRetryApplyAgent(selectedOperationDetail.agentId!)}
+                      type="button"
+                    >
+                      {isAuditDirectActionRunning && auditDirectActionState.action === "apply"
+                        ? "应用中..."
+                        : "重新应用草稿"}
+                    </button>
+                  ) : null}
+                  {selectedOperationDetail.agentId &&
+                  selectedOperationDetail.type === "restart" ? (
+                    <button
+                      className="action-button secondary small"
+                      disabled={isAuditDirectActionRunning}
+                      onClick={() => onRetryRestartAgent(selectedOperationDetail.agentId!)}
+                      type="button"
+                    >
+                      {isAuditDirectActionRunning && auditDirectActionState.action === "restart"
+                        ? "重启中..."
+                        : "按当前策略重启"}
+                    </button>
+                  ) : null}
+                  <button
+                    className="action-button ghost small"
+                    onClick={focusCurrentFailureRuns}
+                    type="button"
+                  >
+                    只看同类失败
+                  </button>
+                  {selectedOperationDetail.agentId ? (
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => onFocusAgentRecords(selectedOperationDetail.agentId!)}
+                      type="button"
+                    >
+                      看该对象最近记录
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            <div className="detail-action-band detail-action-band--direct">
+              <div className="detail-action-lead">
+                <span className="comparison-label">下一步建议</span>
+                <strong>{selectedOperationActionLead}</strong>
+                <p>{selectedOperationDetail.summary}</p>
+              </div>
+              <div className="detail-action-buttons">
+                {selectedOperationDetail.sessionId && selectedOperationPrimaryTargetIsSession ? (
+                  <button
+                    className="action-button primary small"
+                    onClick={() => onOpenTarget(selectedOperationDetail.sessionId!)}
+                    type="button"
+                  >
+                    {selectedOperationPrimaryActionLabel}
+                  </button>
+                ) : selectedOperationAgent ? (
+                  <button
+                    className="action-button primary small"
+                    onClick={() => onOpenAgentDetail(selectedOperationAgent.id)}
+                    type="button"
+                  >
+                    {selectedOperationPrimaryActionLabel}
+                  </button>
+                ) : null}
+                {selectedOperationPrimaryTargetIsSession && selectedOperationAgent ? (
+                  <button
+                    className="action-button secondary small"
+                    onClick={() => onOpenAgentDetail(selectedOperationAgent.id)}
+                    type="button"
+                  >
+                    打开对象详情
+                  </button>
+                ) : selectedOperationDetail.sessionId && !selectedOperationPrimaryTargetIsSession ? (
+                  <button
+                    className="action-button secondary small"
+                    onClick={() => onOpenTarget(selectedOperationDetail.sessionId!)}
+                    type="button"
+                  >
+                    打开关联会话
+                  </button>
+                ) : null}
+                {selectedOperationDetail.agentId ? (
+                  <button
+                    className="action-button secondary small"
+                    onClick={() => onFocusAgentRecords(selectedOperationDetail.agentId!)}
+                    type="button"
+                  >
+                    只看该对象记录
+                  </button>
+                ) : null}
+                {linkedAuditEvent &&
+                selectedAuditEvent &&
+                getAuditEventKey(linkedAuditEvent) !== getAuditEventKey(selectedAuditEvent) ? (
+                  <button
+                    className="action-button secondary small"
+                    onClick={() => onFocusLinkedEvent(getAuditEventKey(linkedAuditEvent))}
+                    type="button"
+                  >
+                    定位关联事件
+                  </button>
+                ) : null}
+              </div>
             </div>
-            <div className="empty-note">{selectedOperationDetail.summary}。先按建议动作继续。</div>
-            <div className="panel-actions">
-              {selectedOperationDetail.agentId ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onOpenTarget(selectedOperationDetail.agentId!)}
-                  type="button"
-                >
-                  打开关联智能体
-                </button>
-              ) : null}
-              {selectedOperationDetail.sessionId ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onOpenTarget(selectedOperationDetail.sessionId!)}
-                  type="button"
-                >
-                  打开关联会话
-                </button>
-              ) : null}
-              {selectedOperationDetail.agentId ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onFocusAgentRecords(selectedOperationDetail.agentId!)}
-                  type="button"
-                >
-                  只看该智能体记录
-                </button>
-              ) : null}
-              {selectedOperationAgent ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onOpenAgentDetail(selectedOperationAgent.id)}
-                  type="button"
-                >
-                  查看智能体详情
-                </button>
-              ) : null}
-              {linkedAuditEvent &&
-              selectedAuditEvent &&
-              getAuditEventKey(linkedAuditEvent) !== getAuditEventKey(selectedAuditEvent) ? (
-                <button
-                  className="action-button secondary small"
-                  onClick={() => onFocusLinkedEvent(getAuditEventKey(linkedAuditEvent))}
-                  type="button"
-                >
-                  定位关联事件
-                </button>
-              ) : null}
+            <div className="empty-note">
+              {selectedOperationDetail.summary}。先按上面的直接动作处理，再回来看步骤。
             </div>
             {selectedOperationSession?.guidance?.length ? (
               <div className="note-list">

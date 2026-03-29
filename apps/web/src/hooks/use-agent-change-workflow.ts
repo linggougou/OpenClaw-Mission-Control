@@ -160,10 +160,11 @@ export function useAgentChangeWorkflow({
     try {
       const result = await requestValidateAgentDraft(selectedAgent.id);
       setAgentValidateResult(result);
+      onOperationCreated(result.operationId);
       setAgentDraftNotice(
         result.valid
-          ? "草稿校验通过，可以继续预览差异或执行应用。"
-          : "草稿校验未通过，请先处理错误项。"
+          ? `草稿校验通过：${result.operationId}，可以继续预览差异或执行应用。`
+          : `草稿校验未通过：${result.operationId}，请先处理错误项。`
       );
     } catch (error) {
       setAgentDraftError(error instanceof Error ? error.message : "草稿校验失败。");

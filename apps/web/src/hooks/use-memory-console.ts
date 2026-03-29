@@ -327,7 +327,7 @@ export function useMemoryConsole({ activeView }: UseMemoryConsoleOptions) {
   }
 
   useEffect(() => {
-    if (activeView !== "docs-memory") {
+    if (activeView !== "docs-memory" && activeView !== "team") {
       return;
     }
 
@@ -395,7 +395,7 @@ export function useMemoryConsole({ activeView }: UseMemoryConsoleOptions) {
   }, [selectedRecallId]);
 
   useEffect(() => {
-    if (activeView !== "docs-memory") {
+    if (activeView !== "docs-memory" && activeView !== "team") {
       return;
     }
 

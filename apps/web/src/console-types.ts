@@ -1,9 +1,15 @@
-import type { AgentStatus } from "@openclaw-mission-control/shared";
+import type {
+  AgentStatus,
+  QueueTaskDetail as QueueTaskDetailContract,
+  QueueTaskHandoff,
+  QueueTaskState
+} from "@openclaw-mission-control/shared";
 
 export type ViewKey =
   | "command-deck"
   | "queue"
   | "agents"
+  | "team"
   | "agent-detail"
   | "docs-memory"
   | "sessions"
@@ -12,6 +18,17 @@ export type ViewKey =
 
 export type Tone = "teal" | "amber" | "rust" | "mint" | "dark";
 export type StatusFilter = AgentStatus | "all";
+export type TeamFocus = "owner" | "blocked" | "handoff" | "review";
+export type TeamWorkflowState = "inbox" | "doing" | "blocked" | "review" | "done";
+export type QueueTaskDetail = QueueTaskDetailContract;
+
+export type TeamTaskSelection = {
+  taskId: string;
+  taskPath: string | null;
+  taskTitle: string;
+  agentId: string;
+  source: "lane" | "backlog" | "handoff";
+};
 
 export type AgentRecord = {
   id: string;
@@ -63,6 +80,11 @@ export type SessionRecord = {
 };
 
 export type SessionApprovalDecision = "approved" | "rejected";
+
+export type SessionApprovalDraftOverrides = {
+  scope?: string;
+  note?: string;
+};
 
 export type SessionApprovalState = {
   status: "blocked" | "resolved";
@@ -192,6 +214,160 @@ export type AuditEvent = {
   agentId?: string | undefined;
   runId?: string | undefined;
   messagePreview?: string | undefined;
+};
+
+export type TeamWorkflowRecentHandoff = {
+  id: string;
+  kind: "audit" | "operation" | "session" | "task";
+  title: string;
+  body: string;
+  meta: string;
+  occurredAt: string;
+  agentId: string;
+  sessionId: string | null;
+};
+
+export type TeamWorkflowBacklogItem = {
+  id: string;
+  kind: "session" | "promotion" | "task";
+  state: "blocked" | "review";
+  title: string;
+  owner: string;
+  reason: string;
+  updatedAt: string;
+  agentId: string | null;
+  sessionId: string | null;
+  promotionKey?: string | undefined;
+  refs: Array<{
+    kind: "agent" | "session" | "promotion" | "task";
+    id: string;
+    label: string;
+  }>;
+};
+
+export type TeamWorkflowTask = {
+  id: string;
+  title: string;
+  path: string;
+  state: TeamWorkflowState;
+  owner: string | null;
+  blocker: string | null;
+  nextAction: string | null;
+  updatedAt: string;
+};
+
+export type TeamTaskStateHistoryEntry = {
+  state: QueueTaskState | string;
+  label: string;
+  at: string | null;
+  note: string | null;
+  actor: string | null;
+};
+
+export type TeamTaskReviewNote = {
+  author: string | null;
+  note: string;
+  at: string | null;
+  decision: string | null;
+};
+
+export type TeamTaskCloseoutSummary = {
+  summary: string;
+  outcome: string | null;
+  nextStep: string | null;
+  note: string | null;
+};
+
+export type TeamTaskDetail = {
+  taskId: string;
+  taskPath: string;
+  detailPath: string;
+  title: string;
+  state: QueueTaskState;
+  owner: string | null;
+  blocker: string | null;
+  nextAction: string | null;
+  updatedAt: string;
+  summary: string;
+  sourceLabel: string | null;
+  laneAgentId: string | null;
+  handoff:
+    | (QueueTaskHandoff & {
+        occurredAt: string | null;
+        source: string | null;
+      })
+    | null;
+  stateHistory: TeamTaskStateHistoryEntry[];
+  reviewNotes: TeamTaskReviewNote[];
+  closeoutSummary: TeamTaskCloseoutSummary | null;
+};
+
+export type TeamWorkflowLane = {
+  agentId: string;
+  agentName: string;
+  role: string;
+  owner: string;
+  model: string;
+  workspace: string;
+  status: AgentStatus;
+  workflowState: TeamWorkflowState;
+  workflowLabel: string;
+  blockedReason: string | null;
+  nextAction: string;
+  recentHandoff: TeamWorkflowRecentHandoff | null;
+  activeTask: TeamWorkflowTask | null;
+  queueTasks?: TeamWorkflowTask[] | undefined;
+  session: {
+    id: string;
+    title: string;
+    statusLabel: string;
+    summary: string;
+    updatedAtMs: number;
+    operator: string;
+  } | null;
+  reviewBacklogCount: number;
+  reviewBacklogRefs: string[];
+  priorityScore: number;
+};
+
+export type TeamWorkflowReadModel = {
+  generatedAt: string;
+  sourceMode: "local_projection" | "remote_hub";
+  sourceStatus: "connected" | "partial";
+  sourceNote: string;
+  summary: {
+    totalLanes: number;
+    inboxLanes: number;
+    doingLanes: number;
+    blockedLanes: number;
+    reviewLanes: number;
+    doneLanes: number;
+    reviewBacklogCount: number;
+    recentHandoffs: number;
+  };
+  lanes: TeamWorkflowLane[];
+  reviewBacklog: TeamWorkflowBacklogItem[];
+  recentHandoffs: TeamWorkflowRecentHandoff[];
+};
+
+export type TeamWorkflowLaneDetail = TeamWorkflowLane & {
+  queueTasks: TeamWorkflowTask[];
+  reviewBacklog: TeamWorkflowBacklogItem[];
+  recentAudits: AuditEvent[];
+  recentOperations: Array<{
+    operationId: string;
+    type: string;
+    status: string;
+    triggeredBy: string;
+    agentId: string | null;
+    sessionId: string | null;
+    revisionId: string | null;
+    startedAt: string;
+    finishedAt: string | null;
+    summary: string;
+    nextStep?: string | undefined;
+    error?: string | undefined;
+  }>;
 };
 
 export type OperationStepStatus =

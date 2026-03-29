@@ -4,7 +4,9 @@ import { getApprovalSettings as requestApprovalSettings } from "../api";
 import {
   classifyApprovalTopic,
   getApprovalDecisionLabel,
+  getApprovalRuleRecommendationHint,
   getApprovalRuleSummary,
+  getRecommendedApprovalRules,
   getApprovalTopicLabel,
   formatDateTimeLabel,
   getLiveOutputMeta,
@@ -19,6 +21,7 @@ import type {
 import type {
   AgentRecord,
   LiveSessionOutput,
+  SessionApprovalDraftOverrides,
   PendingSessionRun,
   SessionApprovalDecision,
   SessionRecord,
@@ -58,12 +61,18 @@ type SessionsViewProps = {
   onApprovalNoteChange: (value: string) => void;
   onResolveSessionApproval: (
     session: SessionRecord,
-    decision: SessionApprovalDecision
+    decision: SessionApprovalDecision,
+    overrides?: SessionApprovalDraftOverrides
   ) => void;
   onComposerMessageChange: (value: string) => void;
   onSendMessage: () => void;
   onAbortRun: () => void;
   onOpenAgentDetail: (agentId: string) => void;
+};
+
+type ApprovalRuleLike = Omit<ApprovalRule, "usageCount" | "lastMatchedAt"> & {
+  usageCount?: number | undefined;
+  lastMatchedAt?: string | null | undefined;
 };
 
 function getApprovalTopic(selectedSessionApproval: ReturnType<
@@ -289,13 +298,22 @@ function buildNoteTemplates(
   return [...deduped.values()];
 }
 
-function getApprovalRuleRecommendations(
-  approvalTopic: ReturnType<typeof getApprovalTopic>,
-  approvalRules: ApprovalRule[]
-) {
-  return approvalRules
-    .filter((rule) => rule.topic === approvalTopic || rule.topic === "general")
-    .slice(0, 4);
+function getApprovalRuleActivityLabel(rule: ApprovalRule) {
+  if (rule.usageCount <= 0) {
+    return "还没命中过，先按场景试一次。";
+  }
+
+  return `命中 ${rule.usageCount} 次 · 最近命中 ${formatDateTimeLabel(
+    rule.lastMatchedAt ?? rule.updatedAt
+  )}`;
+}
+
+function normalizeApprovalRules(rules: ApprovalRuleLike[]): ApprovalRule[] {
+  return rules.map((rule) => ({
+    ...rule,
+    usageCount: rule.usageCount ?? 0,
+    lastMatchedAt: rule.lastMatchedAt ?? null
+  }));
 }
 
 export function SessionsView({
@@ -344,7 +362,7 @@ export function SessionsView({
 
         setApprovalTemplates(settings.templates);
         setApprovalHistory(settings.history);
-        setApprovalRules(settings.rules ?? []);
+        setApprovalRules(normalizeApprovalRules(settings.rules ?? []));
       })
       .catch(() => {
         if (!active) {
@@ -367,9 +385,10 @@ export function SessionsView({
   const approvalTopic = getApprovalTopic(selectedSessionApproval);
   const approvalTopicLabel = getApprovalTopicLabel(approvalTopic);
   const approvalHistoryItems = getApprovalHistoryItems(selectedSession, approvalHistory);
-  const approvalRuleRecommendations = getApprovalRuleRecommendations(
-    approvalTopic,
-    approvalRules
+  const approvalRuleRecommendations = getRecommendedApprovalRules(
+    selectedSession,
+    approvalRules,
+    approvalHistory
   );
   const approvalScopeTemplates = buildScopeTemplates(
     selectedSession,
@@ -616,13 +635,20 @@ export function SessionsView({
                           </span>
                         </strong>
                         <p>{getApprovalRuleSummary(rule)}</p>
+                        <div className="composer-meta">
+                          <span>{getApprovalRuleActivityLabel(rule)}</span>
+                          <span>{getApprovalRuleRecommendationHint(rule, selectedSession, approvalHistory)}</span>
+                        </div>
                         <div className="panel-actions">
                           <button
                             className="action-button secondary small"
-                            onClick={() => onApprovalScopeChange(rule.scope)}
+                            onClick={() => {
+                              onApprovalScopeChange(rule.scope);
+                              onApprovalNoteChange(rule.note);
+                            }}
                             type="button"
                           >
-                            套用范围
+                            整条套用
                           </button>
                           <button
                             className="action-button secondary small"
@@ -630,6 +656,18 @@ export function SessionsView({
                             type="button"
                           >
                             套用说明
+                          </button>
+                          <button
+                            className="action-button primary small"
+                            onClick={() =>
+                              onResolveSessionApproval(selectedSession, rule.decision, {
+                                scope: rule.scope,
+                                note: rule.note
+                              })
+                            }
+                            type="button"
+                          >
+                            {rule.decision === "approved" ? "按此规则批准" : "按此规则驳回"}
                           </button>
                         </div>
                       </div>

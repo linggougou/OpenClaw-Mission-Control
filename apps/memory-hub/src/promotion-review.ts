@@ -13,8 +13,8 @@ type PromotionRow = {
   comment: string | null;
   provenance: Record<string, unknown> | string | null;
   decided_by: string | null;
-  decided_at: string | null;
-  created_at: string;
+  decided_at: string | Date | null;
+  created_at: string | Date;
 };
 
 export type PromotionListItem = {
@@ -72,6 +72,19 @@ const DEFAULT_LIST_LIMIT = 50;
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function toIsoString(value: string | Date | null | undefined) {
+  if (!value) {
+    return null;
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
 }
 
 function normalizeJsonRecord(
@@ -152,13 +165,13 @@ function mapPromotionRow(row: PromotionRow): PromotionListItem {
     targetType: row.target_type,
     targetId: row.target_id,
     decision: row.decision,
-    createdAt: row.created_at,
+    createdAt: toIsoString(row.created_at) ?? nowIso(),
     originalEventType: provenance.origin.originalEventType,
     originalSource: provenance.origin.originalSource,
     canonicalTarget: provenance.canonical.canonicalTarget,
     canonicalId: provenance.canonical.canonicalId,
     decidedBy: row.decided_by ?? moderation?.actor ?? null,
-    decidedAt: row.decided_at ?? moderation?.reviewedAt ?? null,
+    decidedAt: toIsoString(row.decided_at) ?? moderation?.reviewedAt ?? null,
     comment: row.comment ?? moderation?.comment ?? null,
     reviewSource: moderation?.source ?? null
   };
@@ -291,7 +304,7 @@ export async function reviewMemoryPromotion(
         decision: row.decision,
         outcome: "conflict",
         decidedBy: row.decided_by,
-        decidedAt: row.decided_at,
+        decidedAt: toIsoString(row.decided_at),
         comment: row.comment
       };
     }
@@ -312,7 +325,7 @@ export async function reviewMemoryPromotion(
         decision: row.decision,
         outcome: "noop",
         decidedBy: row.decided_by,
-        decidedAt: row.decided_at,
+        decidedAt: toIsoString(row.decided_at),
         comment: row.comment
       };
     }
@@ -377,7 +390,7 @@ export async function reviewMemoryPromotion(
       decision: updated.decision,
       outcome: "updated",
       decidedBy: updated.decided_by,
-      decidedAt: updated.decided_at,
+      decidedAt: toIsoString(updated.decided_at),
       comment: updated.comment
     };
   } catch (error) {

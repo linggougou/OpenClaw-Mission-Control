@@ -5,8 +5,8 @@ type PromotionRowLike = {
   decision: string;
   comment: string | null;
   decided_by: string | null;
-  decided_at: string | null;
-  created_at: string;
+  decided_at: string | Date | null;
+  created_at: string | Date;
 };
 
 export type NormalizedPromotionProvenance = {
@@ -50,11 +50,46 @@ export type NormalizedPromotionProvenance = {
   } | null;
   trace: {
     rawSource: string | null;
+    sourceRef: string | null;
+    taskRef: string | null;
+    artifactRefs: string[];
+    refPolicy: string | null;
+    stableKey: string | null;
   };
 };
 
 function asString(value: unknown) {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+function asIsoString(value: unknown) {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return null;
+  }
+
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asStringArray(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 function inferSourceKind(raw: Record<string, unknown>) {
@@ -97,7 +132,7 @@ function normalizeModeration(
     decision: row.decision,
     actor,
     source,
-    reviewedAt: asString(row.decided_at) ?? asString(raw.moderationReviewedAt),
+    reviewedAt: asIsoString(row.decided_at) ?? asString(raw.moderationReviewedAt),
     previousDecision: asString(raw.moderationPreviousDecision),
     comment: row.comment ?? asString(raw.moderationComment)
   };
@@ -107,6 +142,14 @@ export function normalizePromotionProvenance(
   row: PromotionRowLike,
   raw: Record<string, unknown>
 ): NormalizedPromotionProvenance {
+  const originalEventMetadata = asRecord(raw.originalEventMetadata) ?? {};
+  const originalPayload = asRecord(raw.originalPayload) ?? {};
+  const traceSource = Object.keys(originalEventMetadata).length
+    ? originalEventMetadata
+    : Object.keys(originalPayload).length
+      ? originalPayload
+      : raw;
+
   return {
     provenanceVersion: "promotion-provenance-v1",
     promotion: {
@@ -114,7 +157,7 @@ export function normalizePromotionProvenance(
       targetType: row.target_type,
       targetId: row.target_id,
       decision: row.decision,
-      createdAt: row.created_at
+      createdAt: asIsoString(row.created_at) ?? new Date().toISOString()
     },
     origin: {
       sourceKind: inferSourceKind(raw),
@@ -146,7 +189,12 @@ export function normalizePromotionProvenance(
           }
         : null,
     trace: {
-      rawSource: asString(raw.source)
+      rawSource: asString(raw.source),
+      sourceRef: asString(traceSource.sourceRef),
+      taskRef: asString(traceSource.taskRef),
+      artifactRefs: asStringArray(traceSource.artifactRefs),
+      refPolicy: asString(traceSource.refPolicy),
+      stableKey: asString(traceSource.stableKey)
     }
   };
 }

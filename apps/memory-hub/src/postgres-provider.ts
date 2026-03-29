@@ -218,6 +218,17 @@ function normalizeText(value: unknown) {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
+function normalizeStringArray(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function sanitizeDatabaseUrl(input: string) {
   try {
     const url = new URL(input);
@@ -238,6 +249,59 @@ async function loadRecallItemLineages(client: PoolClient, itemRows: RecallItemRo
   const factIds = [...new Set(itemRows.filter((row) => row.item_type === "fact").map((row) => row.item_id))];
   const lineages = new Map<string, RecallExplainabilityLineage>();
 
+  for (const row of itemRows) {
+    const metadata = normalizeJsonRecord(row.metadata);
+    const originalEventMetadata = normalizeJsonRecord(
+      metadata.originalEventMetadata as Record<string, unknown> | string | null | undefined
+    );
+    const originalPayload = normalizeJsonRecord(
+      metadata.originalPayload as Record<string, unknown> | string | null | undefined
+    );
+    const traceSource =
+      Object.keys(originalEventMetadata).length > 0
+        ? originalEventMetadata
+        : Object.keys(originalPayload).length > 0
+          ? originalPayload
+          : metadata;
+
+    const baseLineage: RecallExplainabilityLineage = {
+      itemType: row.item_type,
+      itemId: row.item_id,
+      sourceKind: normalizeText(metadata.sourceKind) ?? normalizeText(metadata.source),
+      canonicalTarget: normalizeText(metadata.canonicalTarget),
+      canonicalId: normalizeText(metadata.canonicalId),
+      originalEventType:
+        normalizeText(metadata.originalEventType) ??
+        normalizeText(traceSource.eventKind) ??
+        normalizeText(traceSource.originalEventType),
+      originalSource:
+        normalizeText(metadata.originalSource) ??
+        normalizeText(traceSource.originalSource) ??
+        normalizeText(traceSource.source),
+      ingestionEventKey: normalizeText(metadata.ingestionEventKey),
+      sourceRef: normalizeText(traceSource.sourceRef),
+      taskRef: normalizeText(traceSource.taskRef),
+      artifactRefs: normalizeStringArray(traceSource.artifactRefs),
+      refPolicy: normalizeText(traceSource.refPolicy),
+      stableKey: normalizeText(traceSource.stableKey)
+    };
+
+    if (
+      baseLineage.sourceKind ||
+      baseLineage.canonicalTarget ||
+      baseLineage.originalEventType ||
+      baseLineage.originalSource ||
+      baseLineage.ingestionEventKey ||
+      baseLineage.sourceRef ||
+      baseLineage.taskRef ||
+      (baseLineage.artifactRefs?.length ?? 0) > 0 ||
+      baseLineage.refPolicy ||
+      baseLineage.stableKey
+    ) {
+      lineages.set(buildRecallLineageKey(row.item_type, row.item_id), baseLineage);
+    }
+  }
+
   if (episodeIds.length > 0) {
     const episodeResult = await client.query<{
       item_id: string;
@@ -255,15 +319,22 @@ async function loadRecallItemLineages(client: PoolClient, itemRows: RecallItemRo
 
     for (const row of episodeResult.rows) {
       const metadata = normalizeJsonRecord(row.metadata);
+      const existing = lineages.get(buildRecallLineageKey("episode", row.item_id));
       lineages.set(buildRecallLineageKey("episode", row.item_id), {
         itemType: "episode",
         itemId: row.item_id,
-        sourceKind: normalizeText(metadata.source),
-        canonicalTarget: normalizeText(metadata.canonicalTarget) ?? "episode",
-        canonicalId: normalizeText(metadata.canonicalId) ?? row.item_id,
-        originalEventType: normalizeText(metadata.originalEventType),
-        originalSource: normalizeText(metadata.originalSource),
-        ingestionEventKey: normalizeText(metadata.ingestionEventKey)
+        sourceKind: existing?.sourceKind ?? normalizeText(metadata.source),
+        canonicalTarget:
+          existing?.canonicalTarget ?? normalizeText(metadata.canonicalTarget) ?? "episode",
+        canonicalId: existing?.canonicalId ?? normalizeText(metadata.canonicalId) ?? row.item_id,
+        originalEventType: existing?.originalEventType ?? normalizeText(metadata.originalEventType),
+        originalSource: existing?.originalSource ?? normalizeText(metadata.originalSource),
+        ingestionEventKey: existing?.ingestionEventKey ?? normalizeText(metadata.ingestionEventKey),
+        sourceRef: existing?.sourceRef ?? null,
+        taskRef: existing?.taskRef ?? null,
+        artifactRefs: existing?.artifactRefs ?? [],
+        refPolicy: existing?.refPolicy ?? null,
+        stableKey: existing?.stableKey ?? null
       });
     }
   }
@@ -285,15 +356,22 @@ async function loadRecallItemLineages(client: PoolClient, itemRows: RecallItemRo
 
     for (const row of factResult.rows) {
       const metadata = normalizeJsonRecord(row.metadata);
+      const existing = lineages.get(buildRecallLineageKey("fact", row.item_id));
       lineages.set(buildRecallLineageKey("fact", row.item_id), {
         itemType: "fact",
         itemId: row.item_id,
-        sourceKind: normalizeText(metadata.source),
-        canonicalTarget: normalizeText(metadata.canonicalTarget) ?? "fact",
-        canonicalId: normalizeText(metadata.canonicalId) ?? row.item_id,
-        originalEventType: normalizeText(metadata.originalEventType),
-        originalSource: normalizeText(metadata.originalSource),
-        ingestionEventKey: normalizeText(metadata.ingestionEventKey)
+        sourceKind: existing?.sourceKind ?? normalizeText(metadata.source),
+        canonicalTarget:
+          existing?.canonicalTarget ?? normalizeText(metadata.canonicalTarget) ?? "fact",
+        canonicalId: existing?.canonicalId ?? normalizeText(metadata.canonicalId) ?? row.item_id,
+        originalEventType: existing?.originalEventType ?? normalizeText(metadata.originalEventType),
+        originalSource: existing?.originalSource ?? normalizeText(metadata.originalSource),
+        ingestionEventKey: existing?.ingestionEventKey ?? normalizeText(metadata.ingestionEventKey),
+        sourceRef: existing?.sourceRef ?? null,
+        taskRef: existing?.taskRef ?? null,
+        artifactRefs: existing?.artifactRefs ?? [],
+        refPolicy: existing?.refPolicy ?? null,
+        stableKey: existing?.stableKey ?? null
       });
     }
   }
@@ -358,7 +436,15 @@ async function loadRecallItemLineages(client: PoolClient, itemRows: RecallItemRo
         ingestionEventKey: existing.ingestionEventKey ?? normalized.origin.ingestionEventKey,
         promotionKey: row.promotion_key,
         promotionDecision: row.decision,
-        promotionReviewSource: normalized.moderation?.source ?? null
+        promotionReviewSource: normalized.moderation?.source ?? null,
+        sourceRef: existing.sourceRef ?? normalized.trace.sourceRef,
+        taskRef: existing.taskRef ?? normalized.trace.taskRef,
+        artifactRefs:
+          existing.artifactRefs && existing.artifactRefs.length > 0
+            ? existing.artifactRefs
+            : normalized.trace.artifactRefs,
+        refPolicy: existing.refPolicy ?? normalized.trace.refPolicy,
+        stableKey: existing.stableKey ?? normalized.trace.stableKey
       });
     }
   }

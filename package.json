@@ -10,6 +10,7 @@
     "build": "corepack pnpm -r build",
     "test:e2e": "corepack pnpm --filter @openclaw-mission-control/server test:e2e",
     "test:e2e:web": "playwright test",
+    "test:e2e:web:live": "corepack pnpm exec playwright test -c playwright.live.config.ts",
     "typecheck": "corepack pnpm -r typecheck",
     "dev": "corepack pnpm --filter @openclaw-mission-control/shared build && corepack pnpm --parallel --filter @openclaw-mission-control/web --filter @openclaw-mission-control/server dev",
     "dev:memory-hub": "corepack pnpm --filter @openclaw-mission-control/shared build && corepack pnpm --filter @openclaw-mission-control/memory-hub dev",

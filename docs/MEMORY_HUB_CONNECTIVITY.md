@@ -326,7 +326,80 @@ Promote remote hub only after:
 - recall explanations still render correctly
 - operator diagnostics remain readable
 
-## 7. Troubleshooting Guide
+## 7. Builder Live Smoke
+
+This section ties the memory connection rules to the builder live smoke path used by Mission Control operators.
+
+The same scripts now also support a second validated lane via `--lane ops`. Builder remains the default path, but the live smoke harness is no longer builder-only.
+
+For operator duty runs that need both primary lanes, use:
+
+```bash
+/Users/ling/.openclaw/company/90_ops/scripts/team_console_multi_lane_live_smoke_matrix.mjs
+```
+
+The current matrix run also writes runtime reports to:
+
+- `/Users/ling/.openclaw/workspace/runtime/team-console-live-stack/multi-lane-smoke/last-report.json`
+- `/Users/ling/.openclaw/workspace/runtime/team-console-live-stack/multi-lane-smoke/last-report.md`
+
+Mission Control now also exposes the latest report through:
+
+- `GET /api/team/smoke/latest`
+
+When the UI is healthy, operators can see the same latest result directly from the Team Console hero area under `最近 Smoke`.
+
+### 7.1 Recommended local startup order
+
+Use this order for repeatable smoke runs:
+
+1. Start Memory Hub first on `8788`
+2. Start Mission Control server next on `4311`
+3. Start Mission Control web last on `5173`
+
+Suggested environment shape:
+
+```bash
+DATABASE_URL='postgresql://ling@127.0.0.1:5432/openclaw_memory' \
+MEMORY_HUB_PROVIDER=postgres \
+MEMORY_HUB_PORT=8788 \
+corepack pnpm dev:memory-hub:postgres
+```
+
+```bash
+MISSION_CONTROL_MEMORY_PROVIDER=remote_hub \
+MEMORY_HUB_BASE_URL='http://127.0.0.1:8788' \
+PORT=4311 \
+corepack pnpm dev:server:remote-hub
+```
+
+```bash
+corepack pnpm dev:web
+```
+
+Port conventions:
+
+- `8788` for Memory Hub
+- `4311` for Mission Control server
+- `5173` for Mission Control web
+- if any port changes, update the downstream URL or `PORT` value in the same run so the three processes still point at each other correctly
+
+### 7.2 Diagnostics during smoke
+
+Use these endpoints to separate memory issues from workflow issues:
+
+- `GET /api/memory/health`
+- `GET /api/team/workflow/builder`
+- `GET /api/team/workflow/ops` when validating the second lane
+
+How to read them:
+
+- if `/api/memory/health` is `connected` or `partial`, the Memory Hub path is reachable
+- if `/api/memory/health` is `not_connected`, fix `MEMORY_HUB_BASE_URL`, the Memory Hub process, or port reachability first
+- if `/api/team/workflow/builder` is empty, stale, or 404 while memory is healthy, the builder read model is the likely problem, not the memory plane
+- if builder data exists but the UI still fails, the issue is in Mission Control rendering or lane wiring rather than the upstream services
+
+## 8. Troubleshooting Guide
 
 ### Symptom: `/api/memory/health` returns `502`
 
@@ -383,7 +456,7 @@ Check:
 - certificate chain
 - service firewall and bind address
 
-## 8. Design Constraint
+## 9. Design Constraint
 
 Mission Control must not become the memory database.
 

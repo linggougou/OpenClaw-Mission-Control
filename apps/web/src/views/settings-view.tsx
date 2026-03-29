@@ -1,5 +1,6 @@
 import { ToneChip } from "../console-chips";
 import {
+  classifyApprovalTopic,
   formatDateTimeLabel,
   getApprovalDecisionLabel,
   getApprovalTopicLabel,
@@ -35,6 +36,7 @@ type SettingsViewProps = {
   approvalTemplates: ApprovalTemplate[];
   approvalHistory: ApprovalHistoryEntry[];
   approvalRules: ApprovalRule[];
+  archivedApprovalRules: ApprovalRule[];
   isSavingApprovalSettings: boolean;
   approvalSettingsError: string | null;
   approvalSettingsNotice: string | null;
@@ -65,10 +67,170 @@ type SettingsViewProps = {
     value: string
   ) => void;
   onRemoveApprovalRule: (ruleId: string) => void;
+  onArchiveApprovalRule: (ruleId: string) => void;
+  onRestoreApprovalRule: (ruleId: string) => void;
+  onDemoteApprovalRuleToGeneral: (ruleId: string) => void;
+  onDeleteArchivedApprovalRule: (ruleId: string) => void;
+  onAdoptApprovalRuleSuggestion: (suggestion: {
+    label: string;
+    topic: ApprovalRule["topic"];
+    decision: ApprovalRule["decision"];
+    scope: string;
+    note: string;
+    usageCount: number;
+    lastMatchedAt: string;
+  }) => void;
   onSaveApprovalSettings: () => void;
   onCliPathChange: (value: string) => void;
   onSaveCliPathSettings: () => void;
 };
+
+type ApprovalRuleSuggestion = {
+  key: string;
+  label: string;
+  topic: ApprovalRule["topic"];
+  decision: ApprovalRule["decision"];
+  scope: string;
+  note: string;
+  usageCount: number;
+  lastMatchedAt: string;
+  sessionTitle: string;
+  agentName: string;
+};
+
+type ApprovalRuleHealth = {
+  tone: "teal" | "amber" | "dark";
+  label: string;
+  detail: string;
+  rank: number;
+};
+
+const APPROVAL_RULE_PRIORITY_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+const APPROVAL_RULE_STALE_WINDOW_MS = 21 * 24 * 60 * 60 * 1000;
+
+function buildApprovalRuleSuggestionLabel(
+  topic: ApprovalRule["topic"],
+  decision: ApprovalRule["decision"]
+) {
+  const topicLabel = getApprovalTopicLabel(topic);
+  return decision === "approved" ? `${topicLabel}放行` : `${topicLabel}驳回`;
+}
+
+function buildApprovalRuleSuggestions(
+  approvalHistory: ApprovalHistoryEntry[],
+  approvalRules: ApprovalRule[]
+) {
+  const existingRuleKeys = new Set(
+    approvalRules.map((rule) =>
+      [rule.topic, rule.decision, rule.scope.trim(), rule.note.trim()].join("::")
+    )
+  );
+  const grouped = new Map<string, ApprovalRuleSuggestion>();
+
+  for (const entry of approvalHistory) {
+    const scope = entry.scope.trim();
+    const note = entry.note.trim();
+
+    if (!scope || !note) {
+      continue;
+    }
+
+    const topic = classifyApprovalTopic(
+      [entry.summary, entry.scope, entry.note, entry.sessionTitle].join(" ")
+    );
+    const key = [topic, entry.decision, scope, note].join("::");
+
+    if (existingRuleKeys.has(key)) {
+      continue;
+    }
+
+    const current = grouped.get(key);
+    if (!current) {
+      grouped.set(key, {
+        key,
+        label: buildApprovalRuleSuggestionLabel(topic, entry.decision),
+        topic,
+        decision: entry.decision,
+        scope,
+        note,
+        usageCount: 1,
+        lastMatchedAt: entry.createdAt,
+        sessionTitle: entry.sessionTitle,
+        agentName: entry.agentName
+      });
+      continue;
+    }
+
+    grouped.set(key, {
+      ...current,
+      usageCount: current.usageCount + 1,
+      lastMatchedAt:
+        Date.parse(entry.createdAt) > Date.parse(current.lastMatchedAt)
+          ? entry.createdAt
+          : current.lastMatchedAt,
+      sessionTitle:
+        Date.parse(entry.createdAt) > Date.parse(current.lastMatchedAt)
+          ? entry.sessionTitle
+          : current.sessionTitle,
+      agentName:
+        Date.parse(entry.createdAt) > Date.parse(current.lastMatchedAt)
+          ? entry.agentName
+          : current.agentName
+    });
+  }
+
+  return [...grouped.values()]
+    .sort((left, right) => {
+      if (right.usageCount !== left.usageCount) {
+        return right.usageCount - left.usageCount;
+      }
+
+      return Date.parse(right.lastMatchedAt) - Date.parse(left.lastMatchedAt);
+    })
+    .slice(0, 6);
+}
+
+function getApprovalRuleHealth(rule: ApprovalRule): ApprovalRuleHealth {
+  const now = Date.now();
+  const updatedAtMs = Date.parse(rule.updatedAt);
+  const lastMatchedAtMs = rule.lastMatchedAt ? Date.parse(rule.lastMatchedAt) : 0;
+  const hasRecentMatch =
+    lastMatchedAtMs > 0 && now - lastMatchedAtMs <= APPROVAL_RULE_PRIORITY_WINDOW_MS;
+  const isStale =
+    rule.usageCount === 0
+      ? now - updatedAtMs > 7 * 24 * 60 * 60 * 1000
+      : lastMatchedAtMs > 0 && now - lastMatchedAtMs > APPROVAL_RULE_STALE_WINDOW_MS;
+
+  if (rule.usageCount >= 3 || (rule.usageCount >= 2 && hasRecentMatch)) {
+    return {
+      tone: "teal",
+      label: "建议置顶",
+      detail: hasRecentMatch
+        ? "最近连续命中，适合放在同类场景最前面。"
+        : "这是当前高频规则，值班时应优先复用。",
+      rank: 3
+    };
+  }
+
+  if (isStale || (rule.usageCount <= 1 && !rule.lastMatchedAt)) {
+    return {
+      tone: "amber",
+      label: "建议清理",
+      detail:
+        rule.usageCount === 0
+          ? "长期没有命中过，建议确认是否还要保留。"
+          : "最近很久没再用到，建议合并或移到更通用规则。",
+      rank: 1
+    };
+  }
+
+  return {
+    tone: "dark",
+    label: "持续观察",
+    detail: "这条规则还在使用，但优先级没有明显高到需要置顶。",
+    rank: 2
+  };
+}
 
 export function SettingsView({
   operatorProfile,
@@ -87,6 +249,7 @@ export function SettingsView({
   approvalTemplates,
   approvalHistory,
   approvalRules,
+  archivedApprovalRules,
   isSavingApprovalSettings,
   approvalSettingsError,
   approvalSettingsNotice,
@@ -109,10 +272,29 @@ export function SettingsView({
   onAddApprovalRule,
   onChangeApprovalRule,
   onRemoveApprovalRule,
+  onArchiveApprovalRule,
+  onRestoreApprovalRule,
+  onDemoteApprovalRuleToGeneral,
+  onDeleteArchivedApprovalRule,
+  onAdoptApprovalRuleSuggestion,
   onSaveApprovalSettings,
   onCliPathChange,
   onSaveCliPathSettings
 }: SettingsViewProps) {
+  const approvalRuleSuggestions = buildApprovalRuleSuggestions(
+    approvalHistory,
+    approvalRules
+  );
+  const approvalRuleHealthMap = new Map(
+    approvalRules.map((rule) => [rule.id, getApprovalRuleHealth(rule)])
+  );
+  const priorityRuleCount = [...approvalRuleHealthMap.values()].filter(
+    (item) => item.label === "建议置顶"
+  ).length;
+  const staleRuleCount = [...approvalRuleHealthMap.values()].filter(
+    (item) => item.label === "建议清理"
+  ).length;
+
   return (
     <div className="view-stack">
       <section className="hero-panel compact">
@@ -438,14 +620,43 @@ export function SettingsView({
               label={approvalRules.length > 0 ? `${approvalRules.length} 条规则` : "待整理"}
             />
           </div>
+          {approvalRules.length > 0 ? (
+            <div className="composer-meta">
+              <span>建议置顶：{priorityRuleCount} 条</span>
+              <span>建议清理：{staleRuleCount} 条</span>
+              <span>当前默认按命中频率和最近命中时间排序。</span>
+            </div>
+          ) : null}
           <div className="settings-template-stack">
             {approvalRules.length > 0 ? (
               approvalRules.map((rule) => (
                 <div key={rule.id} className="settings-template-card">
+                  {(() => {
+                    const ruleHealth = approvalRuleHealthMap.get(rule.id)!;
+
+                    return (
+                      <div className="panel-header">
+                        <div>
+                          <p className="panel-title">{ruleHealth.label}</p>
+                          <p className="panel-copy">{ruleHealth.detail}</p>
+                        </div>
+                        <ToneChip tone={ruleHealth.tone} label={ruleHealth.label} />
+                      </div>
+                    );
+                  })()}
                   <div className="settings-template-head">
                     <div className="composer-meta">
                       <span>{getApprovalTopicLabel(rule.topic)}</span>
                       <span>{getApprovalDecisionLabel(rule.decision)}</span>
+                      <span>
+                        {rule.usageCount > 0 ? `命中 ${rule.usageCount} 次` : "尚未命中"}
+                      </span>
+                      <span>
+                        最近命中：
+                        {rule.lastMatchedAt
+                          ? formatDateTimeLabel(rule.lastMatchedAt)
+                          : "暂无"}
+                      </span>
                       <span>最近更新：{formatDateTimeLabel(rule.updatedAt)}</span>
                     </div>
                     <button
@@ -521,6 +732,34 @@ export function SettingsView({
                       />
                     </label>
                   </div>
+                  {(() => {
+                    const ruleHealth = approvalRuleHealthMap.get(rule.id)!;
+
+                    if (ruleHealth.label !== "建议清理") {
+                      return null;
+                    }
+
+                    return (
+                      <div className="panel-actions">
+                        {rule.topic !== "general" ? (
+                          <button
+                            className="action-button secondary small"
+                            onClick={() => onDemoteApprovalRuleToGeneral(rule.id)}
+                            type="button"
+                          >
+                            转成通用兜底
+                          </button>
+                        ) : null}
+                        <button
+                          className="action-button secondary small"
+                          onClick={() => onArchiveApprovalRule(rule.id)}
+                          type="button"
+                        >
+                          归档规则
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))
             ) : (
@@ -545,6 +784,61 @@ export function SettingsView({
             >
               {isSavingApprovalSettings ? "保存中..." : "保存规则"}
             </button>
+          </div>
+        </article>
+
+        <article className="panel-card">
+          <div className="panel-header">
+            <div>
+              <p className="panel-title">已归档规则</p>
+              <p className="panel-copy">低频规则先收进这里，等确认场景回来了再恢复。</p>
+            </div>
+            <ToneChip
+              tone={archivedApprovalRules.length > 0 ? "dark" : "amber"}
+              label={archivedApprovalRules.length > 0 ? `${archivedApprovalRules.length} 条` : "暂无"}
+            />
+          </div>
+          <div className="setting-list">
+            {archivedApprovalRules.length > 0 ? (
+              archivedApprovalRules.map((rule) => (
+                <div key={rule.id} className="setting-item">
+                  <div className="list-head">
+                    <div className="list-title">
+                      {rule.label} · {getApprovalTopicLabel(rule.topic)}
+                    </div>
+                    <ToneChip tone="dark" label={getApprovalDecisionLabel(rule.decision)} />
+                  </div>
+                  <div className="list-copy">
+                    {rule.scope} · {rule.note}
+                  </div>
+                  <div className="composer-meta">
+                    <span>{rule.usageCount > 0 ? `命中 ${rule.usageCount} 次` : "未命中过"}</span>
+                    <span>
+                      最近命中：{rule.lastMatchedAt ? formatDateTimeLabel(rule.lastMatchedAt) : "暂无"}
+                    </span>
+                    <span>归档前更新：{formatDateTimeLabel(rule.updatedAt)}</span>
+                  </div>
+                  <div className="panel-actions">
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => onRestoreApprovalRule(rule.id)}
+                      type="button"
+                    >
+                      恢复到活动区
+                    </button>
+                    <button
+                      className="action-button ghost small"
+                      onClick={() => onDeleteArchivedApprovalRule(rule.id)}
+                      type="button"
+                    >
+                      彻底删除
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="empty-note">当前还没有归档规则。低频规则归档后会集中显示在这里。</div>
+            )}
           </div>
         </article>
 
@@ -582,6 +876,55 @@ export function SettingsView({
             ) : (
               <div className="empty-note">
                 还没有审批历史。现在：等第一条阻塞会话处理后，这里会自动沉淀。
+              </div>
+            )}
+          </div>
+        </article>
+
+        <article className="panel-card">
+          <div className="panel-header">
+            <div>
+              <p className="panel-title">从历史沉淀规则</p>
+              <p className="panel-copy">把反复出现的审批口径直接转成规则，少再手抄一遍。</p>
+            </div>
+            <ToneChip
+              tone={approvalRuleSuggestions.length > 0 ? "teal" : "amber"}
+              label={approvalRuleSuggestions.length > 0 ? `${approvalRuleSuggestions.length} 条建议` : "暂无建议"}
+            />
+          </div>
+          <div className="setting-list">
+            {approvalRuleSuggestions.length > 0 ? (
+              approvalRuleSuggestions.map((suggestion) => (
+                <div key={suggestion.key} className="setting-item">
+                  <div className="list-head">
+                    <div className="list-title">
+                      {suggestion.label} · {getApprovalDecisionLabel(suggestion.decision)}
+                    </div>
+                    <ToneChip tone="teal" label={`命中 ${suggestion.usageCount} 次`} />
+                  </div>
+                  <div className="list-copy">
+                    {getApprovalTopicLabel(suggestion.topic)} · {suggestion.scope} ·{" "}
+                    {suggestion.note}
+                  </div>
+                  <div className="composer-meta">
+                    <span>最近样本：{suggestion.sessionTitle}</span>
+                    <span>{suggestion.agentName}</span>
+                    <span>{formatDateTimeLabel(suggestion.lastMatchedAt)}</span>
+                  </div>
+                  <div className="panel-actions">
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => onAdoptApprovalRuleSuggestion(suggestion)}
+                      type="button"
+                    >
+                      采纳为规则
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="empty-note">
+                当前历史还没有形成新建议。先继续处理几条真实阻塞，再回来沉淀规则。
               </div>
             )}
           </div>

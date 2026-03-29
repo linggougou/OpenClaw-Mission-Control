@@ -1,4 +1,5 @@
 import type {
+  ApprovalHistoryEntry,
   ApprovalRule,
   ApprovalRuleTopic,
   AgentMemoryView,
@@ -393,6 +394,230 @@ export function classifyApprovalTopic(text: string): ApprovalRuleTopic {
 
 export function getApprovalRuleSummary(rule: ApprovalRule) {
   return `${getApprovalDecisionLabel(rule.decision)} · ${rule.scope} · ${rule.note}`;
+}
+
+function buildApprovalTopicSource(parts: Array<string | null | undefined>) {
+  return parts
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part))
+    .join(" ");
+}
+
+function getApprovalTopicForSession(
+  session: SessionRecord,
+  approvalState: SessionApprovalState
+): ApprovalRuleTopic {
+  return classifyApprovalTopic(
+    buildApprovalTopicSource([
+      approvalState.reason,
+      approvalState.recommendation,
+      approvalState.scope,
+      session.title,
+      session.summary,
+      ...session.guidance,
+      ...session.toolEvents.flatMap((event) => [event.result, event.detail])
+    ])
+  );
+}
+
+function getApprovalTopicForHistoryEntry(entry: ApprovalHistoryEntry): ApprovalRuleTopic {
+  return classifyApprovalTopic(
+    buildApprovalTopicSource([entry.summary, entry.scope, entry.note, entry.sessionTitle])
+  );
+}
+
+function getApprovalRuleScopeScore(
+  ruleScope: string,
+  approvalScope: string | null | undefined
+) {
+  const normalizedRuleScope = ruleScope.trim();
+  const normalizedApprovalScope = approvalScope?.trim();
+
+  if (!normalizedRuleScope || !normalizedApprovalScope) {
+    return 0;
+  }
+
+  if (normalizedRuleScope === normalizedApprovalScope) {
+    return 4;
+  }
+
+  if (
+    normalizedRuleScope.includes(normalizedApprovalScope) ||
+    normalizedApprovalScope.includes(normalizedRuleScope)
+  ) {
+    return 2;
+  }
+
+  return 0;
+}
+
+function getApprovalRuleHistoryMatches(
+  rule: ApprovalRule,
+  session: SessionRecord,
+  topic: ApprovalRuleTopic,
+  approvalHistory: ApprovalHistoryEntry[]
+) {
+  let sameAgentMatches = 0;
+  let sameTopicMatches = 0;
+
+  for (const entry of approvalHistory) {
+    if (entry.decision !== rule.decision) {
+      continue;
+    }
+
+    const entryTopic = getApprovalTopicForHistoryEntry(entry);
+    const sameScope =
+      entry.scope.trim() === rule.scope.trim() ||
+      rule.scope.includes(entry.scope.trim()) ||
+      entry.scope.includes(rule.scope.trim());
+    const sameNote = entry.note.trim() === rule.note.trim();
+
+    if (!sameScope && !sameNote) {
+      continue;
+    }
+
+    if (entry.agentId === session.agentId && entryTopic === topic) {
+      sameAgentMatches += 1;
+      continue;
+    }
+
+    if (entryTopic === topic) {
+      sameTopicMatches += 1;
+    }
+  }
+
+  return {
+    sameAgentMatches,
+    sameTopicMatches
+  };
+}
+
+type ApprovalRuleSortMeta = {
+  topicScore: number;
+  sameAgentMatches: number;
+  scopeScore: number;
+  sameTopicMatches: number;
+  usageCount: number;
+  lastMatchedAtMs: number;
+  updatedAtMs: number;
+};
+
+function getApprovalRuleSortMeta(
+  rule: ApprovalRule,
+  session: SessionRecord,
+  approvalState: SessionApprovalState,
+  approvalHistory: ApprovalHistoryEntry[]
+): ApprovalRuleSortMeta {
+  const topic = getApprovalTopicForSession(session, approvalState);
+  const scopeScore = getApprovalRuleScopeScore(rule.scope, approvalState.scope);
+  const { sameAgentMatches, sameTopicMatches } = getApprovalRuleHistoryMatches(
+    rule,
+    session,
+    topic,
+    approvalHistory
+  );
+
+  return {
+    topicScore: rule.topic === topic ? 2 : 1,
+    sameAgentMatches,
+    scopeScore,
+    sameTopicMatches,
+    usageCount: rule.usageCount,
+    lastMatchedAtMs: rule.lastMatchedAt ? Date.parse(rule.lastMatchedAt) : 0,
+    updatedAtMs: Date.parse(rule.updatedAt)
+  };
+}
+
+export function getRecommendedApprovalRules(
+  session: SessionRecord,
+  approvalRules: ApprovalRule[],
+  approvalHistory: ApprovalHistoryEntry[],
+  limit = 4
+) {
+  const approvalState = getSessionApprovalState(session);
+
+  if (!approvalState) {
+    return [];
+  }
+
+  const topic = getApprovalTopicForSession(session, approvalState);
+
+  return [...approvalRules]
+    .filter((rule) => rule.topic === topic || rule.topic === "general")
+    .sort((left, right) => {
+      const leftMeta = getApprovalRuleSortMeta(left, session, approvalState, approvalHistory);
+      const rightMeta = getApprovalRuleSortMeta(right, session, approvalState, approvalHistory);
+
+      if (rightMeta.topicScore !== leftMeta.topicScore) {
+        return rightMeta.topicScore - leftMeta.topicScore;
+      }
+
+      if (rightMeta.sameAgentMatches !== leftMeta.sameAgentMatches) {
+        return rightMeta.sameAgentMatches - leftMeta.sameAgentMatches;
+      }
+
+      if (rightMeta.scopeScore !== leftMeta.scopeScore) {
+        return rightMeta.scopeScore - leftMeta.scopeScore;
+      }
+
+      if (rightMeta.sameTopicMatches !== leftMeta.sameTopicMatches) {
+        return rightMeta.sameTopicMatches - leftMeta.sameTopicMatches;
+      }
+
+      if (rightMeta.usageCount !== leftMeta.usageCount) {
+        return rightMeta.usageCount - leftMeta.usageCount;
+      }
+
+      if (rightMeta.lastMatchedAtMs !== leftMeta.lastMatchedAtMs) {
+        return rightMeta.lastMatchedAtMs - leftMeta.lastMatchedAtMs;
+      }
+
+      return rightMeta.updatedAtMs - leftMeta.updatedAtMs;
+    })
+    .slice(0, limit);
+}
+
+export function getApprovalRuleRecommendationHint(
+  rule: ApprovalRule,
+  session: SessionRecord,
+  approvalHistory: ApprovalHistoryEntry[]
+) {
+  const approvalState = getSessionApprovalState(session);
+
+  if (!approvalState) {
+    return "先核对会话里的阻塞点。";
+  }
+
+  const topic = getApprovalTopicForSession(session, approvalState);
+  const { sameAgentMatches, sameTopicMatches } = getApprovalRuleHistoryMatches(
+    rule,
+    session,
+    topic,
+    approvalHistory
+  );
+  const scopeScore = getApprovalRuleScopeScore(rule.scope, approvalState.scope);
+
+  if (sameAgentMatches > 0) {
+    return `同对象最近命中 ${sameAgentMatches} 次。`;
+  }
+
+  if (scopeScore >= 4) {
+    return "当前审批范围完全对上。";
+  }
+
+  if (scopeScore >= 2) {
+    return "当前审批范围基本匹配。";
+  }
+
+  if (sameTopicMatches > 0) {
+    return `同场景最近命中 ${sameTopicMatches} 次。`;
+  }
+
+  if (rule.topic === topic) {
+    return "当前场景命中。";
+  }
+
+  return "通用兜底规则。";
 }
 
 export function getSessionApprovalState(session: SessionRecord): SessionApprovalState | null {

@@ -3,6 +3,7 @@ import {
   type OperationDetail
 } from "@openclaw-mission-control/shared";
 import { useEffect, useRef, useState } from "react";
+import { getOperationDetail as requestGetOperationDetail } from "../api";
 import { isTerminalOperationStatus } from "../console-helpers";
 import type { OperationStreamState } from "../console-types";
 
@@ -47,6 +48,26 @@ export function useOperationStream({
     setError(null);
     setIsLoading(true);
     setStreamState("connecting");
+
+    void requestGetOperationDetail(operationId)
+      .then((operation) => {
+        if (isCancelled) {
+          return;
+        }
+
+        hasSnapshot = true;
+        setDetail(operation);
+        setError(null);
+        setIsLoading(false);
+      })
+      .catch(() => {
+        if (isCancelled) {
+          return;
+        }
+
+        // Keep waiting for the stream path so transient detail read failures do not
+        // hide later updates.
+      });
 
     const stream = new EventSource(`/api/operations/${operationId}/stream`);
 

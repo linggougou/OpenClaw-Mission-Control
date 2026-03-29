@@ -16,6 +16,11 @@ export type RecallExplainabilityLineage = {
   promotionKey?: string | null;
   promotionDecision?: string | null;
   promotionReviewSource?: string | null;
+  sourceRef?: string | null;
+  taskRef?: string | null;
+  artifactRefs?: string[] | null;
+  refPolicy?: string | null;
+  stableKey?: string | null;
 };
 
 type EnrichRecallDetailOptions = {
@@ -36,6 +41,25 @@ function buildLineageKey(itemType: MemorySearchItem["itemType"], itemId: string)
 
 function normalizeText(value?: string | null) {
   return value && value.trim().length > 0 ? value.trim() : null;
+}
+
+function compactRef(value?: string | null) {
+  const normalized = normalizeText(value);
+
+  if (!normalized) {
+    return null;
+  }
+
+  const parts = normalized
+    .replace(/^file:\/\//, "")
+    .split(/[\\/]/)
+    .filter(Boolean);
+
+  if (parts.length === 0) {
+    return normalized;
+  }
+
+  return parts.slice(-2).join("/");
 }
 
 function dedupeStrings(values: Array<string | null | undefined>) {
@@ -67,7 +91,8 @@ function buildSourceLabel(
   const bits = dedupeStrings([
     baseLabel,
     lineage.canonicalTarget ? `canonical ${lineage.canonicalTarget}` : null,
-    lineage.promotionDecision ? `promotion ${lineage.promotionDecision}` : null
+    lineage.promotionDecision ? `promotion ${lineage.promotionDecision}` : null,
+    lineage.promotionReviewSource ? `via ${lineage.promotionReviewSource}` : null
   ]);
 
   return bits.join(" | ");
@@ -83,11 +108,36 @@ function buildExplainabilitySuffix(lineage?: RecallExplainabilityLineage) {
     : lineage.originalSource && lineage.originalSource !== "seed-data"
       ? `source=${lineage.originalSource}`
       : null;
+  const canonicalFragment =
+    lineage.canonicalTarget && lineage.canonicalId
+      ? `canonical=${lineage.canonicalTarget}:${lineage.canonicalId}`
+      : null;
+  const reviewFragment = lineage.promotionDecision
+    ? `promotion=${lineage.promotionDecision}${lineage.promotionReviewSource ? ` via ${lineage.promotionReviewSource}` : ""}`
+    : lineage.promotionReviewSource
+      ? `review=${lineage.promotionReviewSource}`
+      : null;
+  const taskFragment = lineage.taskRef ? `task=${compactRef(lineage.taskRef)}` : null;
+  const sourceFragment =
+    lineage.sourceRef && lineage.sourceRef !== lineage.taskRef
+      ? `sourceRef=${compactRef(lineage.sourceRef)}`
+      : null;
+  const artifactFragment =
+    lineage.artifactRefs && lineage.artifactRefs.length > 0
+      ? lineage.artifactRefs.length === 1
+        ? `artifact=${compactRef(lineage.artifactRefs[0] ?? null)}`
+        : `artifacts=${lineage.artifactRefs.length}`
+      : null;
 
   const bits = dedupeStrings([
     eventFragment,
-    lineage.promotionDecision ? `promotion=${lineage.promotionDecision}` : null,
-    lineage.ingestionEventKey ? `ingestion=${lineage.ingestionEventKey}` : null
+    canonicalFragment,
+    reviewFragment,
+    lineage.ingestionEventKey ? `ingestion=${lineage.ingestionEventKey}` : null,
+    taskFragment,
+    sourceFragment,
+    artifactFragment,
+    lineage.refPolicy ? `refPolicy=${lineage.refPolicy}` : null
   ]);
 
   return bits.length > 0 ? `Explainability: ${bits.join("; ")}.` : null;

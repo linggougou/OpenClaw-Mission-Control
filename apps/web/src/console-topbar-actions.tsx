@@ -107,6 +107,41 @@ export function ConsoleTopbarActions({
     );
   }
 
+  if (activeView === "team") {
+    return (
+      <>
+        <button
+          className="action-button secondary"
+          onClick={() => setActiveView("command-deck")}
+          type="button"
+        >
+          回到指挥台
+        </button>
+        <button
+          className="action-button secondary"
+          onClick={() => setActiveView("queue")}
+          type="button"
+        >
+          打开待办台
+        </button>
+        <button
+          className="action-button secondary"
+          onClick={() => setActiveView("docs-memory")}
+          type="button"
+        >
+          记忆治理
+        </button>
+        <button
+          className="action-button primary"
+          onClick={() => setActiveView("agents")}
+          type="button"
+        >
+          智能体列表
+        </button>
+      </>
+    );
+  }
+
   return (
     <>
       {selectedAgent ? (
@@ -133,6 +168,13 @@ export function ConsoleTopbarActions({
         type="button"
       >
         智能体
+      </button>
+      <button
+        className="action-button secondary"
+        onClick={() => setActiveView("team")}
+        type="button"
+      >
+        团队控制台
       </button>
       <button
         className="action-button primary"

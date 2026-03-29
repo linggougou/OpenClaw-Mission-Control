@@ -69,6 +69,11 @@ export const viewMeta: Record<
     title: "智能体",
     description: "按状态筛选智能体，并进入详情和关联会话。"
   },
+  team: {
+    eyebrow: "团队协作",
+    title: "团队控制台",
+    description: "先看 owner、状态、阻塞原因和最近交接，再区分工作流问题与记忆治理。"
+  },
   "agent-detail": {
     eyebrow: "单体钻取",
     title: "智能体详情",
@@ -115,6 +120,11 @@ export const navItems: Array<{
     id: "agents",
     short: "智",
     label: "智能体"
+  },
+  {
+    id: "team",
+    short: "队",
+    label: "团队控制台"
   },
   {
     id: "docs-memory",

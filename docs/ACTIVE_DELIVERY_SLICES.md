@@ -4,73 +4,77 @@
 
 This document fixes the current parallel delivery slices, write boundaries, and acceptance targets.
 
+The goal of this round is to take the already-surfaced latest smoke result
+and move it under automated regression,
+so this operator-critical signal stays protected as Team Console evolves.
+
 Any change to this file should also update:
 
 - `/Users/ling/.openclaw/workspace/ACTIVE_DELIVERY_SLICES.md`
 
 ## Slice Overview
 
-### Slice A - Memory Hub Recall Explainability
+### Slice A - Latest Smoke Regression Task
 
 - Goal:
-  - make the lineage between canonical memory and recall stable and inspectable
-  - let recall detail explain why an item matched, where it came from, and what canonical stages shaped it
+  - create a new real task that owns latest smoke regression
+  - make that task itself move through `inbox -> doing -> review -> done`
 - Primary write scope:
-  - `/Users/ling/codeHome/myOpenclaw/apps/memory-hub/src/**`
-  - `/Users/ling/codeHome/myOpenclaw/apps/memory-hub/sql/**`
+  - `/Users/ling/.openclaw/company/03_delivery/projects/**`
+  - `/Users/ling/.openclaw/company/queues/**`
 - Current focus:
-  - enrich recall detail provenance / trace / source metadata
-  - make recall items relate more cleanly to canonical entities, promotions, and ingestion events
-  - strengthen explainability inside Memory Hub without changing the public shared contract yet
+  - create a real task for “team console latest smoke regression”
+  - decide whether this round should land in live browser smoke, local e2e, or both
+  - continue using `task_lifecycle.mjs` for real handoff, review, and closeout
 - Exit criteria:
-  - recall detail carries meaningfully richer explainability
-  - seed and postgres providers remain semantically aligned enough for this round
-  - current search / recall / promotion read paths do not regress
+  - at least one real task explicitly owns latest smoke regression
+  - the task file captures the regression entry, checks, and verification path
+  - the task is a true development entry point, not just a planning note
 
-### Slice B - OpenClaw Trace Discipline
+### Slice B - Mission Control Smoke Regression Path
 
 - Goal:
-  - tighten the OpenClaw event contract into a production-usable trace/provenance entry point
-  - preserve the rule: file memory first, Memory Hub as best-effort dual write
-- Primary write scope:
-  - `/Users/ling/.openclaw/company/90_ops/scripts/**`
-  - `/Users/ling/.openclaw/company/90_ops/sop/**`
-  - `/Users/ling/.openclaw/workspace/**`
-  - `/Users/ling/.openclaw/workspaces/*/memory/**`
-- Current focus:
-  - strengthen trace fields for `decision / fix / handoff / issue / session_summary / task_state_change`
-  - formalize low-noise reference fields such as stable keys, source refs, artifact refs, and task refs
-  - update lane SOPs so agents pass references instead of full text
-- Exit criteria:
-  - current closeout flow remains idempotent
-  - payloads are more explainability-ready without becoming noisy
-  - file close-out still succeeds when the hub is unavailable
-
-### Slice C - Mission Control Recall Surfaces
-
-- Goal:
-  - surface recall explainability and promotion provenance more clearly in the operator UI
-  - let the console answer “why was this recalled?” and “where did this memory come from?”
+  - protect the Team Console `最近 Smoke` card with automation
+  - cover `runtime report -> server read path -> web surface -> smoke check`
 - Primary write scope:
   - `/Users/ling/codeHome/myOpenclaw/apps/web/src/**`
+  - `/Users/ling/codeHome/myOpenclaw/apps/web/e2e/**`
+  - `/Users/ling/codeHome/myOpenclaw/docs/**`
 - Current focus:
-  - improve recall detail rendering in Docs and Memory / Agent Memory
-  - make reviewed promotion detail and provenance easier to read and navigate
-  - preserve the existing pending review flow
+  - reuse the existing live browser smoke path first
+  - check at least card presence, latest completion time or empty-state copy, and lane-level status
+  - keep smoke result separate from memory governance
 - Exit criteria:
-  - recall detail becomes meaningfully more explainable in the UI
-  - promotion provenance has a clearer display path
-  - local_projection vs remote_hub state stays explicit in the UI
+  - automation stably covers the latest smoke card
+  - the check is verified against real runtime data
+  - docs explain where operators should look and which regression path protects it
+
+### Slice C - Daily-use Operator Polish
+
+- Goal:
+  - keep tightening daily operator ergonomics
+  - make smoke results, queue truth, task detail, and Docs & Memory boundaries clearer
+- Primary write scope:
+  - `/Users/ling/codeHome/myOpenclaw/docs/**`
+  - `/Users/ling/codeHome/myOpenclaw/apps/web/src/views/**`
+- Current focus:
+  - keep the Team Console smoke story legible for operators
+  - preserve the current multi-lane smoke path
+  - avoid brittle checks that overfit the current layout
+- Exit criteria:
+  - operators can directly see the latest smoke result
+  - existing Team Console semantics and multi-lane smoke behavior do not regress
+  - docs and actual UI stay aligned
 
 ## Main Rollout Reserved Scope
 
 - `/Users/ling/codeHome/myOpenclaw/packages/shared/src/index.ts`
 - cross-system synchronization docs
-- integration, verification, and conflict resolution
+- real task brief ownership, queue-flow transitions, smoke closeout, and final verification
 
 ## Current Default Order
 
-1. strengthen recall explainability foundations in Slice A
-2. tighten OpenClaw trace / event discipline in Slice B
-3. attach fuller explainability surfaces to the UI in Slice C
-4. keep shared contracts, integration, verification, and final stitching in the main rollout
+1. create the real task that owns latest smoke regression
+2. wire the latest-smoke card into live browser or e2e regression
+3. tighten docs and operator guidance around that path
+4. rerun verification and close the round from the main rollout

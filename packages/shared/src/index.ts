@@ -491,6 +491,8 @@ export const ApprovalRuleSchema = z.object({
   decision: SessionApprovalDecisionSchema,
   scope: z.string(),
   note: z.string(),
+  usageCount: z.number().int().nonnegative().default(0),
+  lastMatchedAt: z.string().nullable().default(null),
   updatedAt: z.string()
 });
 export type ApprovalRule = z.infer<typeof ApprovalRuleSchema>;
@@ -516,7 +518,8 @@ export const ApprovalSettingsSchema = z.object({
   updatedAt: z.string(),
   templates: z.array(ApprovalTemplateSchema),
   history: z.array(ApprovalHistoryEntrySchema),
-  rules: z.array(ApprovalRuleSchema).default([])
+  rules: z.array(ApprovalRuleSchema).default([]),
+  archivedRules: z.array(ApprovalRuleSchema).default([])
 });
 export type ApprovalSettings = z.infer<typeof ApprovalSettingsSchema>;
 
@@ -539,13 +542,19 @@ export const ApprovalRuleInputSchema = z.object({
   topic: ApprovalRuleTopicSchema,
   decision: SessionApprovalDecisionSchema,
   scope: z.string().trim().min(1, "推荐范围不能为空。").max(80, "推荐范围不能超过 80 个字符。"),
-  note: z.string().trim().min(1, "推荐说明不能为空。").max(160, "推荐说明不能超过 160 个字符。")
+  note: z.string().trim().min(1, "推荐说明不能为空。").max(160, "推荐说明不能超过 160 个字符。"),
+  usageCount: z.number().int().nonnegative().optional(),
+  lastMatchedAt: z.string().nullable().optional()
 });
 export type ApprovalRuleInput = z.infer<typeof ApprovalRuleInputSchema>;
 
 export const ApprovalSettingsUpdateRequestSchema = z.object({
   templates: z.array(ApprovalTemplateInputSchema).max(12, "审批模板最多保留 12 条。"),
-  rules: z.array(ApprovalRuleInputSchema).max(16, "审批规则最多保留 16 条。").optional()
+  rules: z.array(ApprovalRuleInputSchema).max(16, "审批规则最多保留 16 条。").optional(),
+  archivedRules: z
+    .array(ApprovalRuleInputSchema)
+    .max(24, "归档规则最多保留 24 条。")
+    .optional()
 });
 export type ApprovalSettingsUpdateRequest = z.infer<
   typeof ApprovalSettingsUpdateRequestSchema
@@ -694,6 +703,7 @@ export const AgentValidationIssueSchema = z.object({
 export type AgentValidationIssue = z.infer<typeof AgentValidationIssueSchema>;
 
 export const AgentValidateResultSchema = z.object({
+  operationId: z.string(),
   valid: z.boolean(),
   draftId: z.string().nullable(),
   baseRevisionId: z.string().nullable(),
@@ -915,6 +925,158 @@ export const OperationListResponseSchema = createApiResponseSchema(
   OperationListDataSchema
 );
 export type OperationListResponse = z.infer<typeof OperationListResponseSchema>;
+
+export const QueueTaskStateSchema = z.enum([
+  "inbox",
+  "doing",
+  "blocked",
+  "review",
+  "done"
+]);
+export type QueueTaskState = z.infer<typeof QueueTaskStateSchema>;
+
+export const QueueTaskHandoffSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  meta: z.string()
+});
+export type QueueTaskHandoff = z.infer<typeof QueueTaskHandoffSchema>;
+
+export const QueueTaskSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  path: z.string(),
+  state: QueueTaskStateSchema,
+  owner: z.string().nullable(),
+  blocker: z.string().nullable(),
+  nextAction: z.string().nullable(),
+  detailPath: z.string(),
+  handoff: QueueTaskHandoffSchema.nullable(),
+  updatedAt: z.string()
+});
+export type QueueTaskSummary = z.infer<typeof QueueTaskSummarySchema>;
+
+export const QueueTaskStateHistoryEntrySchema = z.object({
+  entry: z.string()
+});
+export type QueueTaskStateHistoryEntry = z.infer<
+  typeof QueueTaskStateHistoryEntrySchema
+>;
+
+export const QueueTaskReviewNoteSchema = z.object({
+  entry: z.string()
+});
+export type QueueTaskReviewNote = z.infer<typeof QueueTaskReviewNoteSchema>;
+
+export const QueueTaskCloseoutSummarySchema = z.object({
+  summary: z.string().nullable(),
+  nextStep: z.string().nullable(),
+  notes: z.array(z.string())
+});
+export type QueueTaskCloseoutSummary = z.infer<
+  typeof QueueTaskCloseoutSummarySchema
+>;
+
+export const QueueTaskDetailSchema = QueueTaskSummarySchema.extend({
+  stateHistory: z.array(QueueTaskStateHistoryEntrySchema),
+  reviewNotes: z.array(QueueTaskReviewNoteSchema),
+  closeoutSummary: QueueTaskCloseoutSummarySchema.nullable()
+});
+export type QueueTaskDetail = z.infer<typeof QueueTaskDetailSchema>;
+
+export const QueueTaskDetailResponseSchema = createApiResponseSchema(
+  QueueTaskDetailSchema
+);
+export type QueueTaskDetailResponse = z.infer<typeof QueueTaskDetailResponseSchema>;
+
+export const TeamSmokeStatusSchema = z.enum(["running", "passed", "failed"]);
+export type TeamSmokeStatus = z.infer<typeof TeamSmokeStatusSchema>;
+
+export const TeamSmokeBootstrapStatusSchema = z.enum([
+  "pending",
+  "skipped",
+  "passed",
+  "failed"
+]);
+export type TeamSmokeBootstrapStatus = z.infer<
+  typeof TeamSmokeBootstrapStatusSchema
+>;
+
+export const TeamSmokeLaneObservationSchema = z.object({
+  agentName: z.string(),
+  workflowState: QueueTaskStateSchema,
+  workflowLabel: z.string(),
+  hasActiveTask: z.boolean(),
+  queueTaskCount: z.number().int().nonnegative(),
+  reviewBacklogCount: z.number().int().nonnegative()
+});
+export type TeamSmokeLaneObservation = z.infer<
+  typeof TeamSmokeLaneObservationSchema
+>;
+
+export const TeamSmokeLaneResultSchema = z.object({
+  lane: z.string(),
+  status: TeamSmokeStatusSchema,
+  step: z.string(),
+  message: z.string(),
+  observation: TeamSmokeLaneObservationSchema.nullable(),
+  observationError: z.string()
+});
+export type TeamSmokeLaneResult = z.infer<typeof TeamSmokeLaneResultSchema>;
+
+export const TeamSmokeFailureSchema = z.object({
+  lane: z.string().nullable(),
+  step: z.string(),
+  message: z.string()
+});
+export type TeamSmokeFailure = z.infer<typeof TeamSmokeFailureSchema>;
+
+export const TeamSmokeBootstrapSchema = z.object({
+  status: TeamSmokeBootstrapStatusSchema,
+  message: z.string()
+});
+export type TeamSmokeBootstrap = z.infer<typeof TeamSmokeBootstrapSchema>;
+
+export const TeamSmokeLatestReportSchema = z.object({
+  reportPath: z.string(),
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  status: TeamSmokeStatusSchema,
+  lanes: z.array(z.string()),
+  skipBootstrap: z.boolean(),
+  databaseUrl: z.string(),
+  hubUrl: z.string(),
+  serverUrl: z.string(),
+  webUrl: z.string(),
+  bootstrap: TeamSmokeBootstrapSchema,
+  laneResults: z.array(TeamSmokeLaneResultSchema),
+  failure: TeamSmokeFailureSchema.nullable()
+});
+export type TeamSmokeLatestReport = z.infer<typeof TeamSmokeLatestReportSchema>;
+
+export const TeamSmokeReportSummarySchema = z.object({
+  reportPath: z.string(),
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  status: TeamSmokeStatusSchema,
+  lanes: z.array(z.string()),
+  failure: TeamSmokeFailureSchema.nullable()
+});
+export type TeamSmokeReportSummary = z.infer<typeof TeamSmokeReportSummarySchema>;
+
+export const TeamSmokeLatestReportResponseSchema = createApiResponseSchema(
+  TeamSmokeLatestReportSchema.nullable()
+);
+export type TeamSmokeLatestReportResponse = z.infer<
+  typeof TeamSmokeLatestReportResponseSchema
+>;
+
+export const TeamSmokeRecentReportsResponseSchema = createApiResponseSchema(
+  z.array(TeamSmokeReportSummarySchema)
+);
+export type TeamSmokeRecentReportsResponse = z.infer<
+  typeof TeamSmokeRecentReportsResponseSchema
+>;
 
 export const OperationStreamStatusEventSchema = z.object({
   type: z.literal("stream-status"),

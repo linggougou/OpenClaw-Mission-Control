@@ -10,6 +10,7 @@ import type {
   LiveSessionOutput,
   PendingSessionRun,
   SessionApprovalDecision,
+  SessionApprovalDraftOverrides,
   SessionApprovalState,
   SessionApprovalResult,
   SessionRecord
@@ -304,14 +305,19 @@ export function useSessionWorkflow({
 
   const handleResolveSessionApproval = async (
     session: SessionRecord,
-    decision: SessionApprovalDecision
+    decision: SessionApprovalDecision,
+    overrides?: SessionApprovalDraftOverrides
   ) => {
     const approvalState = getSessionApprovalState(session);
     const isSelectedSession = selectedSession?.id === session.id;
+    const overrideScope = overrides?.scope?.trim();
+    const overrideNote = overrides?.note?.trim();
     const scope = isSelectedSession
-      ? approvalScopeDraft.trim() || approvalState?.scope || undefined
-      : approvalState?.scope || undefined;
-    const note = isSelectedSession ? approvalNoteDraft.trim() || undefined : undefined;
+      ? overrideScope || approvalScopeDraft.trim() || approvalState?.scope || undefined
+      : overrideScope || approvalState?.scope || undefined;
+    const note = isSelectedSession
+      ? overrideNote || approvalNoteDraft.trim() || undefined
+      : overrideNote || undefined;
 
     setApprovalBusySessionId(session.id);
     setApprovalBusyDecision(decision);
@@ -343,6 +349,7 @@ export function useSessionWorkflow({
       );
 
       if (isSelectedSession) {
+        setApprovalScopeDraft(scope ?? approvalState?.scope ?? "");
         setApprovalNoteDraft("");
       }
 
