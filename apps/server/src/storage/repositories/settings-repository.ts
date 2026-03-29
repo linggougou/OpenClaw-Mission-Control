@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
 import {
   ApprovalRuleSchema,
   ApprovalSettingsSchema,
@@ -22,6 +25,18 @@ export type SettingsSnapshot = {
 };
 
 type SettingsRowKey = keyof SettingsSnapshot;
+
+function resolveLegacySettingsPath() {
+  return (
+    process.env.MISSION_CONTROL_SETTINGS_PATH ??
+    path.join(
+      process.env.HOME ?? homedir(),
+      ".openclaw",
+      "mission-control",
+      "settings.json"
+    )
+  );
+}
 
 function buildDefaultApprovalRules(): ApprovalRule[] {
   const now = new Date().toISOString();
@@ -143,11 +158,105 @@ function writeSettingsRow(
   ).run(key, JSON.stringify(value), updatedAt);
 }
 
+async function loadLegacySettingsSnapshot() {
+  const settingsPath = resolveLegacySettingsPath();
+
+  try {
+    const raw = await readFile(settingsPath, "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    const defaults = createDefaultSnapshot();
+
+    if (!parsed || typeof parsed !== "object") {
+      return defaults;
+    }
+
+    const restartStrategy = RestartStrategySchema.safeParse(
+      (parsed as { restartStrategy?: unknown }).restartStrategy
+    );
+    const operatorProfile = OperatorProfileSchema.safeParse(
+      (parsed as { operatorProfile?: unknown }).operatorProfile
+    );
+    const cliPathSettings = CliPathSettingsSchema.safeParse(
+      (parsed as { cliPathSettings?: unknown }).cliPathSettings
+    );
+    const approval = ApprovalSettingsSchema.safeParse(
+      (parsed as { approval?: unknown }).approval
+    );
+
+    return {
+      restartStrategy: restartStrategy.success
+        ? restartStrategy.data
+        : defaults.restartStrategy,
+      operatorProfile: operatorProfile.success
+        ? operatorProfile.data
+        : defaults.operatorProfile,
+      cliPathSettings: cliPathSettings.success
+        ? cliPathSettings.data
+        : defaults.cliPathSettings,
+      approval: approval.success ? approval.data : defaults.approval
+    } satisfies SettingsSnapshot;
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error ? String(error.code) : null;
+
+    if (code === "ENOENT") {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+function persistSettingsSnapshot(db: ReturnType<typeof openControlPlaneDb>, value: SettingsSnapshot) {
+  const persist = db.transaction((snapshot: SettingsSnapshot) => {
+    writeSettingsRow(
+      db,
+      "restartStrategy",
+      snapshot.restartStrategy,
+      snapshot.restartStrategy.updatedAt
+    );
+    writeSettingsRow(
+      db,
+      "operatorProfile",
+      snapshot.operatorProfile,
+      snapshot.operatorProfile.updatedAt
+    );
+    writeSettingsRow(
+      db,
+      "cliPathSettings",
+      snapshot.cliPathSettings,
+      snapshot.cliPathSettings.updatedAt
+    );
+    writeSettingsRow(db, "approval", snapshot.approval, snapshot.approval.updatedAt);
+  });
+
+  persist(value);
+}
+
+async function hydrateFromLegacyIfNeeded(db: ReturnType<typeof openControlPlaneDb>) {
+  const row = db.prepare("select count(*) as count from settings").get() as {
+    count?: number;
+  };
+
+  if ((row.count ?? 0) > 0) {
+    return;
+  }
+
+  const legacy = await loadLegacySettingsSnapshot();
+
+  if (!legacy) {
+    return;
+  }
+
+  persistSettingsSnapshot(db, legacy);
+}
+
 export function createSettingsRepository(input?: ControlPlaneDbOptions) {
   const db = openControlPlaneDb(input);
 
   return {
     async loadAll(): Promise<SettingsSnapshot> {
+      await hydrateFromLegacyIfNeeded(db);
       const defaults = createDefaultSnapshot();
       const restartStrategy = readSettingsRow(db, "restartStrategy");
       const operatorProfile = readSettingsRow(db, "operatorProfile");
@@ -170,6 +279,7 @@ export function createSettingsRepository(input?: ControlPlaneDbOptions) {
       };
     },
     async saveAll(snapshot: SettingsSnapshot): Promise<void> {
+      await hydrateFromLegacyIfNeeded(db);
       const parsedSnapshot = {
         restartStrategy: RestartStrategySchema.parse(snapshot.restartStrategy),
         operatorProfile: OperatorProfileSchema.parse(snapshot.operatorProfile),
@@ -177,15 +287,7 @@ export function createSettingsRepository(input?: ControlPlaneDbOptions) {
         approval: ApprovalSettingsSchema.parse(snapshot.approval)
       };
 
-      const persist = db.transaction((value: SettingsSnapshot) => {
-        db.prepare("delete from settings").run();
-        writeSettingsRow(db, "restartStrategy", value.restartStrategy, value.restartStrategy.updatedAt);
-        writeSettingsRow(db, "operatorProfile", value.operatorProfile, value.operatorProfile.updatedAt);
-        writeSettingsRow(db, "cliPathSettings", value.cliPathSettings, value.cliPathSettings.updatedAt);
-        writeSettingsRow(db, "approval", value.approval, value.approval.updatedAt);
-      });
-
-      persist(parsedSnapshot);
+      persistSettingsSnapshot(db, parsedSnapshot);
     }
   };
 }
