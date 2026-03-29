@@ -1,22 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, appendFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import path from "node:path";
 import {
   AuditEventSchema,
   type AuditEvent,
   type Tone
 } from "@openclaw-mission-control/shared";
+import { createAuditRepository } from "./storage/repositories/audit-repository.js";
 
-const DEFAULT_AUDIT_LOG_PATH = path.join(
-  homedir(),
-  ".openclaw",
-  "mission-control",
-  "audit.jsonl"
-);
+const auditRepositoryCache = new Map<string, ReturnType<typeof createAuditRepository>>();
 
-function resolveAuditLogPath() {
-  return process.env.MISSION_CONTROL_AUDIT_LOG_PATH ?? DEFAULT_AUDIT_LOG_PATH;
+function getAuditRepository() {
+  const filename = process.env.MISSION_CONTROL_DB_PATH ?? "__default__";
+  const existing = auditRepositoryCache.get(filename);
+
+  if (existing) {
+    return existing;
+  }
+
+  const repo = createAuditRepository(
+    process.env.MISSION_CONTROL_DB_PATH ? { filename: process.env.MISSION_CONTROL_DB_PATH } : undefined
+  );
+  auditRepositoryCache.set(filename, repo);
+  return repo;
 }
 
 function summarizeText(input?: string, limit = 88) {
@@ -87,46 +91,11 @@ export async function appendAuditEvent(input: {
     ...(input.runId ? { runId: input.runId } : {}),
     ...(messagePreview ? { messagePreview } : {})
   });
-
-  const logPath = resolveAuditLogPath();
-  await mkdir(path.dirname(logPath), { recursive: true });
-  await appendFile(logPath, `${JSON.stringify(auditEvent)}\n`, "utf8");
-  return auditEvent;
+  return getAuditRepository().append(auditEvent);
 }
 
 export async function readPersistedAuditEvents(limit = 60) {
-  const logPath = resolveAuditLogPath();
-
-  try {
-    const raw = await readFile(logPath, "utf8");
-    const parsedItems = raw
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .flatMap((line) => {
-        try {
-          const payload = JSON.parse(line) as unknown;
-          const parsed = AuditEventSchema.safeParse(payload);
-          return parsed.success ? [parsed.data] : [];
-        } catch {
-          return [];
-        }
-      })
-      .sort((left, right) =>
-        (right.occurredAt ?? right.time).localeCompare(left.occurredAt ?? left.time)
-      );
-
-    return parsedItems.slice(0, limit);
-  } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error ? String(error.code) : null;
-
-    if (code === "ENOENT") {
-      return [];
-    }
-
-    throw error;
-  }
+  return getAuditRepository().list(limit);
 }
 
 export function mergeAuditEvents(params: {

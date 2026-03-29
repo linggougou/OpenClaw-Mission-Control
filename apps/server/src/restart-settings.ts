@@ -1,7 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import path from "node:path";
 import {
   ApprovalHistoryEntrySchema,
   ApprovalRuleSchema,
@@ -30,13 +27,7 @@ import {
   type RestartStrategy,
   type RestartStrategyUpdateRequest
 } from "@openclaw-mission-control/shared";
-
-const DEFAULT_SETTINGS_PATH = path.join(
-  homedir(),
-  ".openclaw",
-  "mission-control",
-  "settings.json"
-);
+import { createSettingsRepository } from "./storage/repositories/settings-repository.js";
 
 type PersistedSettings = {
   restartStrategy: RestartStrategy;
@@ -45,40 +36,29 @@ type PersistedSettings = {
   approval: ApprovalSettings;
 };
 
-function resolveSettingsPath() {
-  return process.env.MISSION_CONTROL_SETTINGS_PATH ?? DEFAULT_SETTINGS_PATH;
+const settingsRepositoryCache = new Map<string, ReturnType<typeof createSettingsRepository>>();
+
+function getSettingsRepository() {
+  const filename = process.env.MISSION_CONTROL_DB_PATH ?? "__default__";
+  const existing = settingsRepositoryCache.get(filename);
+
+  if (existing) {
+    return existing;
+  }
+
+  const repo = createSettingsRepository(
+    process.env.MISSION_CONTROL_DB_PATH ? { filename: process.env.MISSION_CONTROL_DB_PATH } : undefined
+  );
+  settingsRepositoryCache.set(filename, repo);
+  return repo;
 }
 
-function buildDefaultRestartStrategy(): RestartStrategy {
-  return RestartStrategySchema.parse({
-    type: "manual",
-    healthCheckTimeoutMs: 45_000,
-    updatedAt: new Date().toISOString()
-  });
+async function readSettingsSnapshot(): Promise<PersistedSettings> {
+  return getSettingsRepository().loadAll();
 }
 
-function buildDefaultOperatorProfile(): OperatorProfile {
-  return OperatorProfileSchema.parse({
-    name: "值班控制台",
-    updatedAt: new Date().toISOString()
-  });
-}
-
-function buildDefaultApprovalSettings(): ApprovalSettings {
-  return ApprovalSettingsSchema.parse({
-    updatedAt: new Date().toISOString(),
-    templates: [],
-    history: [],
-    rules: buildDefaultApprovalRules(),
-    archivedRules: []
-  });
-}
-
-function buildDefaultCliPathSettings(): CliPathSettings {
-  return CliPathSettingsSchema.parse({
-    cliPath: null,
-    updatedAt: new Date().toISOString()
-  });
+async function writeSettingsSnapshot(settings: PersistedSettings) {
+  await getSettingsRepository().saveAll(settings);
 }
 
 function classifyApprovalTopic(text: string): ApprovalRuleTopic {
@@ -284,130 +264,12 @@ function buildStoredApprovalRules(
   });
 }
 
-function buildDefaultApprovalRules(): ApprovalRule[] {
-  const now = new Date().toISOString();
-
-  return [
-    {
-      id: "approval_rule_export_release",
-      label: "导出范围确认后放行",
-      topic: "export_permission",
-      decision: "approved",
-      scope: "本次导出任务",
-      note: "已确认导出范围和接收对象，允许继续执行。",
-      usageCount: 0,
-      lastMatchedAt: null,
-      updatedAt: now
-    },
-    {
-      id: "approval_rule_export_reject",
-      label: "导出说明不足先驳回",
-      topic: "export_permission",
-      decision: "rejected",
-      scope: "导出任务",
-      note: "请先补齐导出范围、接收对象和权限说明，再继续执行。",
-      usageCount: 0,
-      lastMatchedAt: null,
-      updatedAt: now
-    },
-    {
-      id: "approval_rule_restart_verify",
-      label: "恢复窗口确认后放行",
-      topic: "restart_verify",
-      decision: "approved",
-      scope: "恢复验证窗口",
-      note: "已确认重启窗口和验证要求，允许继续执行。",
-      usageCount: 0,
-      lastMatchedAt: null,
-      updatedAt: now
-    },
-    {
-      id: "approval_rule_release_reject",
-      label: "发布条件不足先驳回",
-      topic: "config_release",
-      decision: "rejected",
-      scope: "本次发布窗口",
-      note: "请先补齐发布影响范围和回退方案，再继续执行。",
-      usageCount: 0,
-      lastMatchedAt: null,
-      updatedAt: now
-    },
-    {
-      id: "approval_rule_general_release",
-      label: "常规边界确认后放行",
-      topic: "general",
-      decision: "approved",
-      scope: "本次请求",
-      note: "已确认执行边界，允许继续执行。",
-      usageCount: 0,
-      lastMatchedAt: null,
-      updatedAt: now
-    }
-  ].map((rule) => ApprovalRuleSchema.parse(rule));
-}
-
 async function readSettingsFile() {
-  const settingsPath = resolveSettingsPath();
-
-  try {
-    const raw = await readFile(settingsPath, "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-
-    if (!parsed || typeof parsed !== "object") {
-      return {
-        restartStrategy: buildDefaultRestartStrategy(),
-        operatorProfile: buildDefaultOperatorProfile(),
-        cliPathSettings: buildDefaultCliPathSettings(),
-        approval: buildDefaultApprovalSettings()
-      } satisfies PersistedSettings;
-    }
-
-    const restartStrategy = RestartStrategySchema.safeParse(
-      (parsed as { restartStrategy?: unknown }).restartStrategy
-    );
-    const operatorProfile = OperatorProfileSchema.safeParse(
-      (parsed as { operatorProfile?: unknown }).operatorProfile
-    );
-    const cliPathSettings = CliPathSettingsSchema.safeParse(
-      (parsed as { cliPathSettings?: unknown }).cliPathSettings
-    );
-    const approval = ApprovalSettingsSchema.safeParse(
-      (parsed as { approval?: unknown }).approval
-    );
-
-    return {
-      restartStrategy: restartStrategy.success
-        ? restartStrategy.data
-        : buildDefaultRestartStrategy(),
-      operatorProfile: operatorProfile.success
-        ? operatorProfile.data
-        : buildDefaultOperatorProfile(),
-      cliPathSettings: cliPathSettings.success
-        ? cliPathSettings.data
-        : buildDefaultCliPathSettings(),
-      approval: approval.success ? approval.data : buildDefaultApprovalSettings()
-    } satisfies PersistedSettings;
-  } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error ? String(error.code) : null;
-
-    if (code === "ENOENT") {
-      return {
-        restartStrategy: buildDefaultRestartStrategy(),
-        operatorProfile: buildDefaultOperatorProfile(),
-        cliPathSettings: buildDefaultCliPathSettings(),
-        approval: buildDefaultApprovalSettings()
-      } satisfies PersistedSettings;
-    }
-
-    throw error;
-  }
+  return readSettingsSnapshot();
 }
 
 async function writeSettingsFile(settings: PersistedSettings) {
-  const settingsPath = resolveSettingsPath();
-  await mkdir(path.dirname(settingsPath), { recursive: true });
-  await writeFile(settingsPath, JSON.stringify(settings, null, 2), "utf8");
+  await writeSettingsSnapshot(settings);
 }
 
 export async function getRestartStrategy() {

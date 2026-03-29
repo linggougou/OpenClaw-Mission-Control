@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { FastifyInstance } from "fastify";
+import { createSettingsRepository } from "../src/storage/repositories/settings-repository.js";
 
 const FAKE_OPENCLAW_SOURCE = String.raw`#!/usr/bin/env node
 import { randomUUID } from "node:crypto";
@@ -418,47 +419,30 @@ test("server resolves openclaw from saved setting when PATH is incomplete", asyn
   const sandboxRoot = await mkdtemp(path.join(tmpdir(), "mission-control-openclaw-bin-"));
   const fakeBinDir = path.join(sandboxRoot, "bin");
   const fakeCliPath = path.join(fakeBinDir, "openclaw");
-  const settingsPath = path.join(sandboxRoot, "settings.json");
+  const controlPlaneDbPath = path.join(sandboxRoot, "control-plane.sqlite");
+  const settingsRepository = createSettingsRepository({ filename: controlPlaneDbPath });
 
   await mkdir(fakeBinDir, { recursive: true });
 
   await writeFile(fakeCliPath, "#!/bin/sh\nexit 0\n", "utf8");
   await chmod(fakeCliPath, 0o755);
-  await writeFile(
-    settingsPath,
-    JSON.stringify(
-      {
-        restartStrategy: {
-          type: "manual",
-          healthCheckTimeoutMs: 45_000,
-          updatedAt: new Date().toISOString()
-        },
-        operatorProfile: {
-          name: "值班控制台",
-          updatedAt: new Date().toISOString()
-        },
-        cliPathSettings: {
-          cliPath: fakeCliPath,
-          updatedAt: new Date().toISOString()
-        },
-        approval: {
-          updatedAt: new Date().toISOString(),
-          templates: [],
-          history: [],
-          rules: []
-        }
-      },
-      null,
-      2
-    ),
-    "utf8"
-  );
+  const snapshot = await settingsRepository.loadAll();
+  await settingsRepository.saveAll({
+    ...snapshot,
+    cliPathSettings: {
+      cliPath: fakeCliPath,
+      updatedAt: new Date().toISOString()
+    }
+  });
 
   const originalEnv = { ...process.env };
   process.env.PATH = "/usr/bin:/bin";
   delete process.env.OPENCLAW_CLI_PATH;
   delete process.env.NVM_DIR;
-  process.env.MISSION_CONTROL_SETTINGS_PATH = settingsPath;
+  process.env.MISSION_CONTROL_DB_PATH = controlPlaneDbPath;
+  delete process.env.MISSION_CONTROL_SETTINGS_PATH;
+  delete process.env.MISSION_CONTROL_AUDIT_LOG_PATH;
+  delete process.env.MISSION_CONTROL_OPERATION_LOG_PATH;
 
   t.after(() => {
     for (const key of Object.keys(process.env)) {
@@ -487,50 +471,21 @@ test("operation stream returns offline SSE when operation does not exist", async
   const sandboxRoot = await mkdtemp(path.join(tmpdir(), "mission-control-missing-op-"));
   const homeDir = path.join(sandboxRoot, "home");
   const logsDir = path.join(sandboxRoot, "logs");
-  const settingsPath = path.join(logsDir, "settings.json");
-  const operationLogPath = path.join(logsDir, "operations.jsonl");
+  const controlPlaneDbPath = path.join(logsDir, "control-plane.sqlite");
 
   await Promise.all([
     mkdir(homeDir, { recursive: true }),
     mkdir(logsDir, { recursive: true })
   ]);
 
-  await writeFile(
-    settingsPath,
-    JSON.stringify(
-      {
-        restartStrategy: {
-          type: "manual",
-          healthCheckTimeoutMs: 45_000,
-          updatedAt: new Date().toISOString()
-        },
-        operatorProfile: {
-          name: "值班控制台",
-          updatedAt: new Date().toISOString()
-        },
-        cliPathSettings: {
-          cliPath: null,
-          updatedAt: new Date().toISOString()
-        },
-        approval: {
-          updatedAt: new Date().toISOString(),
-          templates: [],
-          history: [],
-          rules: []
-        }
-      },
-      null,
-      2
-    ),
-    "utf8"
-  );
-
   const originalEnv = { ...process.env };
   process.env.HOME = homeDir;
-  process.env.MISSION_CONTROL_SETTINGS_PATH = settingsPath;
-  process.env.MISSION_CONTROL_OPERATION_LOG_PATH = operationLogPath;
+  process.env.MISSION_CONTROL_DB_PATH = controlPlaneDbPath;
   delete process.env.OPENCLAW_CLI_PATH;
   delete process.env.NVM_DIR;
+  delete process.env.MISSION_CONTROL_SETTINGS_PATH;
+  delete process.env.MISSION_CONTROL_AUDIT_LOG_PATH;
+  delete process.env.MISSION_CONTROL_OPERATION_LOG_PATH;
 
   t.after(async () => {
     for (const key of Object.keys(process.env)) {
@@ -578,9 +533,7 @@ test("mission control keeps config and restart flow traceable end to end", async
   const workspaceUpdated = path.join(sandboxRoot, "workspace-updated");
   const fakeCliPath = path.join(sandboxRoot, "fake-openclaw.mjs");
   const fakeStatePath = path.join(sandboxRoot, "fake-openclaw-state.json");
-  const settingsPath = path.join(logsDir, "settings.json");
-  const auditLogPath = path.join(logsDir, "audit.jsonl");
-  const operationLogPath = path.join(logsDir, "operations.jsonl");
+  const controlPlaneDbPath = path.join(logsDir, "control-plane.sqlite");
   const sessionStorePath = path.join(sessionsDir, "ops-store.json");
   const initialSessionFile = path.join(sessionsDir, "sess_ops_seed.jsonl");
   const queueRoot = path.join(homeDir, ".openclaw", "company", "queues");
@@ -725,10 +678,11 @@ test("mission control keeps config and restart flow traceable end to end", async
   process.env.OPENCLAW_CLI_PATH = fakeCliPath;
   process.env.OPENCLAW_TEST_STATE_PATH = fakeStatePath;
   process.env.OPENCLAW_GATEWAY_URL = "ws://127.0.0.1:18789";
-  process.env.MISSION_CONTROL_SETTINGS_PATH = settingsPath;
-  process.env.MISSION_CONTROL_AUDIT_LOG_PATH = auditLogPath;
-  process.env.MISSION_CONTROL_OPERATION_LOG_PATH = operationLogPath;
+  process.env.MISSION_CONTROL_DB_PATH = controlPlaneDbPath;
   delete process.env.NVM_DIR;
+  delete process.env.MISSION_CONTROL_SETTINGS_PATH;
+  delete process.env.MISSION_CONTROL_AUDIT_LOG_PATH;
+  delete process.env.MISSION_CONTROL_OPERATION_LOG_PATH;
 
   t.after(async () => {
     for (const key of Object.keys(process.env)) {

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import type { AgentRecord } from "@openclaw-mission-control/shared";
 import { callGatewayJson } from "./openclaw-gateway-call.js";
+import { createAgentChangeRepository } from "./storage/repositories/agent-change-repository.js";
 
 type AgentSnapshot = {
   model: string;
@@ -42,12 +42,25 @@ type AgentValidationIssue = {
   message: string;
 };
 
-const CHANGE_STORE_PATH = path.join(
-  homedir(),
-  ".openclaw",
-  "mission-control",
-  "agent-change-store.json"
-);
+const agentChangeRepositoryCache = new Map<
+  string,
+  ReturnType<typeof createAgentChangeRepository>
+>();
+
+function getAgentChangeRepository() {
+  const filename = process.env.MISSION_CONTROL_DB_PATH ?? "__default__";
+  const existing = agentChangeRepositoryCache.get(filename);
+
+  if (existing) {
+    return existing;
+  }
+
+  const repo = createAgentChangeRepository(
+    process.env.MISSION_CONTROL_DB_PATH ? { filename: process.env.MISSION_CONTROL_DB_PATH } : undefined
+  );
+  agentChangeRepositoryCache.set(filename, repo);
+  return repo;
+}
 
 function createRevisionId() {
   return `rev_${randomUUID()}`;
@@ -87,41 +100,10 @@ function snapshotEquals(left: AgentSnapshot, right: AgentSnapshot) {
   return left.model === right.model && left.workspace === right.workspace;
 }
 
-async function readStore() {
-  try {
-    const raw = await readFile(CHANGE_STORE_PATH, "utf8");
-    const parsed = JSON.parse(raw) as Partial<AgentChangeStore>;
-    return {
-      drafts: parsed.drafts ?? {},
-      revisions: parsed.revisions ?? {}
-    } satisfies AgentChangeStore;
-  } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error ? String(error.code) : null;
-
-    if (code === "ENOENT") {
-      return {
-        drafts: {},
-        revisions: {}
-      } satisfies AgentChangeStore;
-    }
-
-    throw error;
-  }
-}
-
-async function writeStore(store: AgentChangeStore) {
-  await mkdir(path.dirname(CHANGE_STORE_PATH), { recursive: true });
-  await writeFile(CHANGE_STORE_PATH, JSON.stringify(store, null, 2), "utf8");
-}
-
 async function mutateStore<T>(
   handler: (store: AgentChangeStore) => Promise<T> | T
 ): Promise<T> {
-  const current = await readStore();
-  const result = await handler(current);
-  await writeStore(current);
-  return result;
+  return getAgentChangeRepository().mutate(handler);
 }
 
 function ensureRevisionHistory(store: AgentChangeStore, agent: AgentRecord) {

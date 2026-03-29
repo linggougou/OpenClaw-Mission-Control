@@ -1,6 +1,3 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import path from "node:path";
 import {
   OperationDetailSchema,
   type OperationDetail,
@@ -8,16 +5,26 @@ import {
   type OperationStepStatus,
   type OperationType
 } from "@openclaw-mission-control/shared";
+import { createOperationsRepository } from "./storage/repositories/operations-repository.js";
 
-const DEFAULT_OPERATION_LOG_PATH = path.join(
-  homedir(),
-  ".openclaw",
-  "mission-control",
-  "operations.jsonl"
-);
+const operationsRepositoryCache = new Map<
+  string,
+  ReturnType<typeof createOperationsRepository>
+>();
 
-function resolveOperationLogPath() {
-  return process.env.MISSION_CONTROL_OPERATION_LOG_PATH ?? DEFAULT_OPERATION_LOG_PATH;
+function getOperationsRepository() {
+  const filename = process.env.MISSION_CONTROL_DB_PATH ?? "__default__";
+  const existing = operationsRepositoryCache.get(filename);
+
+  if (existing) {
+    return existing;
+  }
+
+  const repo = createOperationsRepository(
+    process.env.MISSION_CONTROL_DB_PATH ? { filename: process.env.MISSION_CONTROL_DB_PATH } : undefined
+  );
+  operationsRepositoryCache.set(filename, repo);
+  return repo;
 }
 
 function createStepId(operationId: string, key: string) {
@@ -89,69 +96,13 @@ export async function appendOperationRecord(input: {
     ...(input.error ? { error: input.error } : {}),
     steps
   });
-
-  const logPath = resolveOperationLogPath();
-  await mkdir(path.dirname(logPath), { recursive: true });
-  await appendFile(logPath, `${JSON.stringify(operation)}\n`, "utf8");
-  return operation;
+  return getOperationsRepository().append(operation);
 }
 
 export async function readPersistedOperations(limit = 120) {
-  const logPath = resolveOperationLogPath();
-
-  try {
-    const raw = await readFile(logPath, "utf8");
-    const byOperationId = new Map<string, OperationDetail>();
-
-    for (const line of raw.split("\n")) {
-      const trimmed = line.trim();
-
-      if (!trimmed) {
-        continue;
-      }
-
-      try {
-        const payload = JSON.parse(trimmed) as unknown;
-        const parsed = OperationDetailSchema.safeParse(payload);
-
-        if (!parsed.success) {
-          continue;
-        }
-
-        const current = byOperationId.get(parsed.data.operationId);
-
-        if (!current) {
-          byOperationId.set(parsed.data.operationId, parsed.data);
-          continue;
-        }
-
-        const currentRank = current.finishedAt ?? current.startedAt;
-        const nextRank = parsed.data.finishedAt ?? parsed.data.startedAt;
-
-        if (nextRank.localeCompare(currentRank) > 0) {
-          byOperationId.set(parsed.data.operationId, parsed.data);
-        }
-      } catch {
-        continue;
-      }
-    }
-
-    return [...byOperationId.values()]
-      .sort((left, right) => right.startedAt.localeCompare(left.startedAt))
-      .slice(0, limit);
-  } catch (error) {
-    const code =
-      error && typeof error === "object" && "code" in error ? String(error.code) : null;
-
-    if (code === "ENOENT") {
-      return [];
-    }
-
-    throw error;
-  }
+  return getOperationsRepository().list(limit);
 }
 
 export async function readOperationById(operationId: string) {
-  const operations = await readPersistedOperations(600);
-  return operations.find((item) => item.operationId === operationId) ?? null;
+  return getOperationsRepository().getById(operationId);
 }
