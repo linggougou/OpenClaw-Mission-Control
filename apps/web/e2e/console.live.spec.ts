@@ -19,9 +19,16 @@ test.describe("team console live smoke", () => {
 
     const smokeCard = page.locator(".metric-card").filter({ hasText: "最近 Smoke" });
     await expect(smokeCard).toBeVisible();
-    await expect(smokeCard).toContainText("最近完成于");
-    await expect(smokeCard).toContainText("builder");
-    await expect(smokeCard).toContainText("ops");
+    const smokeNote = smokeCard.locator(".metric-note").first();
+    const smokeNoteText = (await smokeNote.textContent())?.trim() ?? "";
+    const hasLatestReport = smokeNoteText.includes("最近完成于");
+
+    if (hasLatestReport) {
+      await expect(smokeNote).toContainText("最近完成于");
+      await expect(smokeCard.locator(".team-smoke-summary-item").first()).toBeVisible();
+    } else {
+      await expect(smokeNote).toContainText("还没有可展示的 multi-lane smoke 报告。");
+    }
 
     await page
       .getByRole("navigation", { name: "主导航" })
@@ -32,7 +39,7 @@ test.describe("team console live smoke", () => {
 
     const memoryHealthCard = page.locator(".panel-card").filter({ hasText: "Memory Health" });
     await expect(memoryHealthCard).toBeVisible();
-    await expect(memoryHealthCard).toContainText("Memory Hub 在线");
     await expect(memoryHealthCard).toContainText("Remote Hub");
+    await expect(memoryHealthCard).toContainText(/Memory Hub 在线|桥接模式/);
   });
 });

@@ -4,9 +4,10 @@
 
 This document fixes the current parallel delivery slices, write boundaries, and acceptance targets.
 
-The goal of this round is to take the already-surfaced latest smoke result
-and move it under automated regression,
-so this operator-critical signal stays protected as Team Console evolves.
+The goal of this round is to take the already-written review policy, rubrics,
+anti-slop rules, and scorecard contract
+and move them toward an executable judge-harness draft,
+so `doing -> review -> done` stops depending on generator self-approval.
 
 Any change to this file should also update:
 
@@ -14,57 +15,58 @@ Any change to this file should also update:
 
 ## Slice Overview
 
-### Slice A - Latest Smoke Regression Task
+### Slice A - Review Harness Real Task
 
 - Goal:
-  - create a new real task that owns latest smoke regression
+  - create a new real task that owns the judge-harness draft
   - make that task itself move through `inbox -> doing -> review -> done`
 - Primary write scope:
-  - `/Users/ling/.openclaw/company/03_delivery/projects/**`
+  - `/Users/ling/.openclaw/workspace/review/**`
   - `/Users/ling/.openclaw/company/queues/**`
 - Current focus:
-  - create a real task for “team console latest smoke regression”
-  - decide whether this round should land in live browser smoke, local e2e, or both
+  - create a real task for the “judge harness skill draft”
+  - pin the minimum V1 boundary across skill, state machine, and scorecard
   - continue using `task_lifecycle.mjs` for real handoff, review, and closeout
 - Exit criteria:
-  - at least one real task explicitly owns latest smoke regression
-  - the task file captures the regression entry, checks, and verification path
+  - at least one real task explicitly owns the judge-harness draft
+  - the task file captures the review-plane objective, scope, and verification path
   - the task is a true development entry point, not just a planning note
 
-### Slice B - Mission Control Smoke Regression Path
+### Slice B - Judge Harness Skill Draft
 
 - Goal:
-  - protect the Team Console `最近 Smoke` card with automation
-  - cover `runtime report -> server read path -> web surface -> smoke check`
+  - organize review policy, rubrics, anti-slop rules, and scorecard into an executable skill draft
+  - define the handoff between generator, verifier, strict judge, anti-slop judge, and chief reviewer
 - Primary write scope:
-  - `/Users/ling/codeHome/myOpenclaw/apps/web/src/**`
-  - `/Users/ling/codeHome/myOpenclaw/apps/web/e2e/**`
-  - `/Users/ling/codeHome/myOpenclaw/docs/**`
+  - `/Users/ling/.openclaw/workspace/review/**`
+  - `/Users/ling/.codex/skills/**`
+  - `/Users/ling/codeHome/myOpenclaw/docs/review/**`
 - Current focus:
-  - reuse the existing live browser smoke path first
-  - check at least card presence, latest completion time or empty-state copy, and lane-level status
-  - keep smoke result separate from memory governance
+  - define the skill structure, inputs, outputs, and execution steps
+  - keep the platform-neutral core separate from the Codex adapter layer
+  - make lane-specific rubrics and anti-slop penalties first-class inputs
 - Exit criteria:
-  - automation stably covers the latest smoke card
-  - the check is verified against real runtime data
-  - docs explain where operators should look and which regression path protects it
+  - at least one `judge-harness` skill draft exists
+  - docs explain V1 trigger rules, scorecard output, and verdict behavior
+  - Codex/Claude reuse boundaries are explicit
 
-### Slice C - Daily-use Operator Polish
+### Slice C - Review Workflow Integration
 
 - Goal:
-  - keep tightening daily operator ergonomics
-  - make smoke results, queue truth, task detail, and Docs & Memory boundaries clearer
+  - align the review plane with the existing five-state task workflow
+  - make `review` mean verifier/judge/chief-reviewer work instead of a vague hold state
 - Primary write scope:
   - `/Users/ling/codeHome/myOpenclaw/docs/**`
-  - `/Users/ling/codeHome/myOpenclaw/apps/web/src/views/**`
+  - `/Users/ling/.openclaw/company/03_delivery/projects/**`
+  - `/Users/ling/.openclaw/workspace/**`
 - Current focus:
-  - keep the Team Console smoke story legible for operators
-  - preserve the current multi-lane smoke path
-  - avoid brittle checks that overfit the current layout
+  - define which task classes must enter the judge harness
+  - define how `PASS / REVISE / REJECT` map to `done / doing / blocked`
+  - prepare the contract for later Memory Hub / Mission Control scorecard surfaces
 - Exit criteria:
-  - operators can directly see the latest smoke result
-  - existing Team Console semantics and multi-lane smoke behavior do not regress
-  - docs and actual UI stay aligned
+  - the review plane and the current task workflow have clear boundaries
+  - at least one lane-agnostic trigger/return rule set exists
+  - both system docs agree on the future wiring direction
 
 ## Main Rollout Reserved Scope
 
@@ -74,7 +76,7 @@ Any change to this file should also update:
 
 ## Current Default Order
 
-1. create the real task that owns latest smoke regression
-2. wire the latest-smoke card into live browser or e2e regression
-3. tighten docs and operator guidance around that path
-4. rerun verification and close the round from the main rollout
+1. create the real task that owns the judge-harness draft
+2. turn review policy, rubrics, anti-slop, and scorecard into a skill draft
+3. align the review plane with the existing task-state workflow
+4. close the round after a superpowers-aware main-rollout review

@@ -120,8 +120,10 @@ test.describe("mission control console", () => {
 
     const smokeCard = page.locator(".metric-card").filter({ hasText: "最近 Smoke" });
     await expect(smokeCard).toBeVisible();
-    await expect(smokeCard).toContainText("通过");
-    await expect(smokeCard).toContainText("builder");
+    await expect(smokeCard.locator(".metric-topline").first()).toContainText("通过");
+    await expect(smokeCard.locator(".metric-note").first()).toContainText("最近完成于");
+    await expect(smokeCard.locator(".metric-note").first()).toContainText("builder");
+    await expect(smokeCard.locator(".team-smoke-summary-item").first()).toContainText("builder");
 
     const laneCard = page.locator(".team-lane-card").filter({ hasText: "Builder" });
     await expect(laneCard).toBeVisible();
