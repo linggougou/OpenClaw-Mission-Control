@@ -1,59 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
-
-const LIVE_LANE_ID = process.env.TEAM_CONSOLE_LIVE_LANE_ID ?? "builder";
-const LIVE_LANE_NAME = process.env.TEAM_CONSOLE_LIVE_LANE_NAME ?? "Builder";
-
-async function openLaneTaskDetail(page: Page, laneName: string) {
-  const laneCard = page.locator(".team-lane-card").filter({ hasText: laneName }).first();
-  await expect(laneCard).toBeVisible();
-
-  const currentTaskButton = laneCard.getByRole("button", { name: "打开当前任务" }).first();
-  const canOpenFromLaneCard = await currentTaskButton
-    .waitFor({ state: "visible", timeout: 1500 })
-    .then(() => true)
-    .catch(() => false);
-
-  if (canOpenFromLaneCard) {
-    await currentTaskButton.click();
-    return "task-detail";
-  }
-
-  await laneCard.getByRole("button", { name: "看负责人" }).first().click();
-
-  const drilldownCurrentTaskButton = page
-    .locator(".team-detail-actions")
-    .getByRole("button", { name: "打开当前任务" })
-    .first();
-  const canOpenFromDrilldown = await drilldownCurrentTaskButton
-    .waitFor({ state: "visible", timeout: 1500 })
-    .then(() => true)
-    .catch(() => false);
-
-  if (canOpenFromDrilldown) {
-    await drilldownCurrentTaskButton.click();
-    return "task-detail";
-  }
-
-  const firstTaskRow = page.locator(".task-rail-item").first();
-  const canOpenFromTaskRail = await firstTaskRow
-    .waitFor({ state: "visible", timeout: 1500 })
-    .then(() => true)
-    .catch(() => false);
-
-  if (canOpenFromTaskRail) {
-    await firstTaskRow.getByRole("button", { name: "打开任务详情" }).click();
-    return "task-detail";
-  }
-
-  const laneDetailEmptyState = page.getByText("当前 lane 还没有开放任务。").first();
-  await expect(laneDetailEmptyState).toBeVisible();
-  return "lane-detail-empty";
-}
+import { expect, test } from "@playwright/test";
 
 test.describe("team console live smoke", () => {
-  test(`${LIVE_LANE_ID} lane opens on the real page and docs memory shows remote hub health`, async ({
-    page
-  }) => {
+  test("latest smoke card and docs memory show remote hub health", async ({ page }) => {
     await page.goto("/");
 
     await expect(
@@ -69,20 +17,11 @@ test.describe("team console live smoke", () => {
     await expect(page.getByRole("heading", { name: "团队控制台" })).toBeVisible();
     await expect(page.getByText("值班团队")).toBeVisible();
 
-    const laneCard = page.locator(".team-lane-card").filter({ hasText: LIVE_LANE_NAME });
-    await expect(laneCard).toBeVisible();
-    await expect(laneCard).toContainText("当前任务");
-
-    const detailState = await openLaneTaskDetail(page, LIVE_LANE_NAME);
-
-    if (detailState === "task-detail") {
-      const taskDetail = page.locator(".task-detail-stack");
-      await expect(taskDetail).toBeVisible();
-      await expect(taskDetail).toContainText("任务路径");
-      await expect(taskDetail).toContainText("详情接口");
-    } else {
-      await expect(page.getByText("当前 lane 还没有开放任务。").first()).toBeVisible();
-    }
+    const smokeCard = page.locator(".metric-card").filter({ hasText: "最近 Smoke" });
+    await expect(smokeCard).toBeVisible();
+    await expect(smokeCard).toContainText("最近完成于");
+    await expect(smokeCard).toContainText("builder");
+    await expect(smokeCard).toContainText("ops");
 
     await page
       .getByRole("navigation", { name: "主导航" })

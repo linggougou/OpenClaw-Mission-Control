@@ -108,6 +108,7 @@ test.describe("mission control console", () => {
   }) => {
     const state = await setupConsole(page);
     applyBuilderTeamConsoleScenario(state);
+    applyTeamSmokeLatestReportFixture(state, { status: "passed" });
 
     await page.goto("/");
     await page
@@ -116,6 +117,11 @@ test.describe("mission control console", () => {
       .click();
 
     await expect(page.getByText("值班团队")).toBeVisible();
+
+    const smokeCard = page.locator(".metric-card").filter({ hasText: "最近 Smoke" });
+    await expect(smokeCard).toBeVisible();
+    await expect(smokeCard).toContainText("通过");
+    await expect(smokeCard).toContainText("builder");
 
     const laneCard = page.locator(".team-lane-card").filter({ hasText: "Builder" });
     await expect(laneCard).toBeVisible();
