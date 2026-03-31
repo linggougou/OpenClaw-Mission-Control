@@ -4,10 +4,9 @@
 
 This document fixes the current parallel delivery slices, write boundaries, and acceptance targets.
 
-The goal of this round is to take the already-written review policy, rubrics,
-anti-slop rules, and scorecard contract
-and move them toward an executable judge-harness draft,
-so `doing -> review -> done` stops depending on generator self-approval.
+The goal of this round is to take the landed review-record contract
+and move it into a minimal operator-facing Mission Control web surface,
+so `review request / scorecard / verdict` first show up inside the live console.
 
 Any change to this file should also update:
 
@@ -15,68 +14,65 @@ Any change to this file should also update:
 
 ## Slice Overview
 
-### Slice A - Review Harness Real Task
+### Slice A - Review Surface Real Task
 
 - Goal:
-  - create a new real task that owns the judge-harness draft
+  - create a new real task that owns review surface bootstrap
   - make that task itself move through `inbox -> doing -> review -> done`
 - Primary write scope:
   - `/Users/ling/.openclaw/workspace/review/**`
   - `/Users/ling/.openclaw/company/queues/**`
 - Current focus:
-  - create a real task for the “judge harness skill draft”
-  - pin the minimum V1 boundary across skill, state machine, and scorecard
+  - create a real task for “review surface bootstrap”
+  - choose the first UI landing zone for review list/detail without spawning a heavy new module
   - continue using `task_lifecycle.mjs` for real handoff, review, and closeout
 - Exit criteria:
-  - at least one real task explicitly owns the judge-harness draft
-  - the task file captures the review-plane objective, scope, and verification path
+  - at least one real task explicitly owns review surface bootstrap
+  - the task file captures the implementation cut, verification path, and next extension point
   - the task is a true development entry point, not just a planning note
 
-### Slice B - Judge Harness Skill Draft
+### Slice B - Review Surface Wiring
 
 - Goal:
-  - organize review policy, rubrics, anti-slop rules, and scorecard into an executable skill draft
-  - define the handoff between generator, verifier, strict judge, anti-slop judge, and chief reviewer
+  - connect the existing review-record contract to Mission Control web
+  - produce the first operator-facing review list/detail surface
+- Primary write scope:
+  - `/Users/ling/codeHome/myOpenclaw/apps/web/src/**`
+  - `/Users/ling/codeHome/myOpenclaw/apps/server/src/**`
+  - `/Users/ling/codeHome/myOpenclaw/docs/**`
+- Current focus:
+  - reuse an existing screen instead of starting a new page system
+  - keep UI consuming the already-landed server proxy, not a second ad hoc contract
+  - make review list/detail readable and drillable with minimal chrome
+- Exit criteria:
+  - at least one Mission Control web surface displays review record list/detail
+  - the existing team console / memory surfaces do not regress
+  - the minimal UI + API path has verification
+
+### Slice C - Review Plane Forward Path
+
+- Goal:
+  - tighten the boundary for the next `OpenClaw review emission` slice
+  - avoid web work forcing a premature rewrite of emission protocol
 - Primary write scope:
   - `/Users/ling/.openclaw/workspace/review/**`
-  - `/Users/ling/.codex/skills/**`
   - `/Users/ling/codeHome/myOpenclaw/docs/review/**`
 - Current focus:
-  - define the skill structure, inputs, outputs, and execution steps
-  - keep the platform-neutral core separate from the Codex adapter layer
-  - make lane-specific rubrics and anti-slop penalties first-class inputs
+  - document that the current review surface only consumes canonical review records
+  - lock the ids / refs / status semantics that OpenClaw emission must reuse next
 - Exit criteria:
-  - at least one `judge-harness` skill draft exists
-  - docs explain V1 trigger rules, scorecard output, and verdict behavior
-  - Codex/Claude reuse boundaries are explicit
-
-### Slice C - Review Workflow Integration
-
-- Goal:
-  - align the review plane with the existing five-state task workflow
-  - make `review` mean verifier/judge/chief-reviewer work instead of a vague hold state
-- Primary write scope:
-  - `/Users/ling/codeHome/myOpenclaw/docs/**`
-  - `/Users/ling/.openclaw/company/03_delivery/projects/**`
-  - `/Users/ling/.openclaw/workspace/**`
-- Current focus:
-  - define which task classes must enter the judge harness
-  - define how `PASS / REVISE / REJECT` map to `done / doing / blocked`
-  - prepare the contract for later Memory Hub / Mission Control scorecard surfaces
-- Exit criteria:
-  - the review plane and the current task workflow have clear boundaries
-  - at least one lane-agnostic trigger/return rule set exists
-  - both system docs agree on the future wiring direction
+  - both systems describe the current implemented slice and the next emission boundary consistently
+  - review surface and review emission are still cleanly separated
 
 ## Main Rollout Reserved Scope
 
-- `/Users/ling/codeHome/myOpenclaw/packages/shared/src/index.ts`
 - cross-system synchronization docs
-- real task brief ownership, queue-flow transitions, smoke closeout, and final verification
+- real task brief ownership, queue-flow transitions, and final verification
+- the next review-plane boundary decision
 
 ## Current Default Order
 
-1. create the real task that owns the judge-harness draft
-2. turn review policy, rubrics, anti-slop, and scorecard into a skill draft
-3. align the review plane with the existing task-state workflow
-4. close the round after a superpowers-aware main-rollout review
+1. create the real task that owns review surface bootstrap
+2. wire review record list/detail into Mission Control web
+3. document the next OpenClaw review emission boundary
+4. close the round after a main-rollout review of scope, mirrors, and next-step viability

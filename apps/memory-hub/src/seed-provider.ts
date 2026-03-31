@@ -26,7 +26,17 @@ import {
   enrichRecallDetail,
   type RecallExplainabilityLineage
 } from "./recall-explainability.js";
+import {
+  buildReviewRecordListData,
+  normalizeReviewRecordSaveCommand,
+  type ReviewRecordListOptions
+} from "./review-records.js";
 import type { MemoryHubProvider } from "./provider-types.js";
+import type {
+  MemoryReviewRecord,
+  MemoryReviewRecordSaveCommand,
+  MemoryReviewListData
+} from "@openclaw-mission-control/shared";
 
 function nowIso() {
   return new Date().toISOString();
@@ -35,6 +45,7 @@ function nowIso() {
 export function createSeedMemoryHubProvider(): MemoryHubProvider {
   const seedAgents = buildSeedAgents();
   const ingestedKeys = new Set<string>();
+  const reviewRecords = new Map<string, MemoryReviewRecord>();
   const recallMap = new Map(
     seedAgents.map((agent) => {
       const recall = buildRecall(agent);
@@ -230,6 +241,81 @@ export function createSeedMemoryHubProvider(): MemoryHubProvider {
           input.comment?.trim() ||
           "Seed provider 不支持 promotion moderation，请切换到 Postgres provider。"
       });
+    },
+    async createReviewRecord(input: MemoryReviewRecordSaveCommand): Promise<MemoryReviewRecord> {
+      const normalized = normalizeReviewRecordSaveCommand(input);
+      const request = normalized.request;
+      const existing = reviewRecords.get(request.reviewId);
+      const createdAt = existing?.createdAt ?? nowIso();
+      const updatedAt = existing ? nowIso() : createdAt;
+      const record: MemoryReviewRecord = {
+        reviewId: request.reviewId,
+        taskId: request.taskId,
+        lane: request.lane,
+        reviewLevel: request.reviewLevel,
+        rubricId: request.rubricId,
+        status: normalized.status,
+        source: input.source,
+        request,
+        scorecard: normalized.scorecard,
+        verdict: normalized.verdict,
+        verdictMarkdown: normalized.verdictMarkdown,
+        createdAt,
+        updatedAt,
+        reviewedAt: normalized.reviewedAt
+      };
+
+      if (existing?.status === "completed" && normalized.status === "requested") {
+        return existing;
+      }
+
+      reviewRecords.set(record.reviewId, record);
+
+      return reviewRecords.get(record.reviewId) ?? record;
+    },
+    async listReviewRecords(input: ReviewRecordListOptions = {}): Promise<MemoryReviewListData> {
+      const items = [...reviewRecords.values()]
+        .filter((record) => (input.taskId ? record.taskId === input.taskId : true))
+        .filter((record) => (input.lane ? record.lane === input.lane : true))
+        .sort((left, right) => {
+          const reviewedAtDelta =
+            Date.parse(right.reviewedAt ?? right.updatedAt) -
+            Date.parse(left.reviewedAt ?? left.updatedAt);
+          if (reviewedAtDelta !== 0) {
+            return reviewedAtDelta;
+          }
+
+          const createdAtDelta = Date.parse(right.createdAt) - Date.parse(left.createdAt);
+          if (createdAtDelta !== 0) {
+            return createdAtDelta;
+          }
+
+          return left.reviewId.localeCompare(right.reviewId);
+        })
+        .slice(0, input.limit && input.limit > 0 ? input.limit : 50)
+        .map((record) => ({
+          reviewId: record.reviewId,
+          taskId: record.taskId,
+          lane: record.lane,
+          reviewLevel: record.reviewLevel,
+          rubricId: record.rubricId,
+          status: record.status,
+          verdict: record.verdict?.verdict ?? null,
+          source: record.source,
+          createdAt: record.createdAt,
+          reviewedAt: record.reviewedAt ?? null
+        }));
+
+      return buildReviewRecordListData(items, {
+        status: "partial",
+        note:
+          items.length > 0
+            ? `Seed provider 当前有 ${items.length} 条 review records。`
+            : "Seed provider review records currently live only in memory."
+      });
+    },
+    async getReviewRecord(reviewId: string) {
+      return reviewRecords.get(reviewId) ?? null;
     },
     async getAgentMemory(agentId: string) {
       const agent = getAgent(agentId);

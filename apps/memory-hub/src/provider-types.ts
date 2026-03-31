@@ -12,8 +12,12 @@ import type {
   MemoryOverview,
   MemoryRecallDetail,
   MemoryScopeType,
-  MemorySearchData
+  MemorySearchData,
+  MemoryReviewRecord,
+  MemoryReviewListData,
+  MemoryReviewRecordSaveCommand
 } from "@openclaw-mission-control/shared";
+import type { ReviewRecordListOptions } from "./review-records.js";
 
 export type MemoryHubProviderId = "seed" | "postgres";
 
@@ -55,6 +59,9 @@ export type MemoryHubProvider = {
     comment?: string;
     reviewSource?: string;
   }): Promise<MemoryPromotionReviewResult>;
+  createReviewRecord(input: MemoryReviewRecordSaveCommand): Promise<MemoryReviewRecord>;
+  listReviewRecords(input?: ReviewRecordListOptions): Promise<MemoryReviewListData>;
+  getReviewRecord(reviewId: string): Promise<MemoryReviewRecord | null>;
   getAgentMemory(agentId: string): Promise<AgentMemoryView | null>;
   getAgentEpisodes(agentId: string): Promise<MemoryEpisodeListData | null>;
   getEntityMemory(
