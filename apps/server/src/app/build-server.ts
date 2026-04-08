@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import registerAgentRoutes from "../routes/agent-routes.js";
+import registerDailyDigestRoutes from "../routes/daily-digest-routes.js";
 import registerMemoryRoutes from "../routes/memory-routes.js";
 import registerOperationsRoutes from "../routes/operations-routes.js";
 import registerSessionRoutes from "../routes/session-routes.js";
@@ -14,6 +15,7 @@ export function buildServer() {
   });
 
   app.register(registerSystemRoutes);
+  app.register(registerDailyDigestRoutes);
   app.register(registerMemoryRoutes);
   app.register(registerAgentRoutes);
   app.register(registerSessionRoutes);

@@ -1,143 +1,14 @@
-import Fastify from "fastify";
-import { pathToFileURL } from "node:url";
 import {
-  AgentApplyRequestSchema,
-  AgentApplyResponseSchema,
-  AgentChangeStateResponseSchema,
-  AgentDetailResponseSchema,
-  AgentDiffResponseSchema,
-  AgentMemoryResponseSchema,
-  AgentDraftPatchRequestSchema,
-  AgentListResponseSchema,
-  AgentRevisionDetailResponseSchema,
-  AgentRestartRequestSchema,
-  AgentRestartResponseSchema,
-  AgentRestartVerifyRequestSchema,
-  AgentRestartVerifyResponseSchema,
-  AgentRollbackRequestSchema,
-  AgentRollbackResponseSchema,
-  AgentValidateResponseSchema,
-  AppHealthSchema,
-  ApprovalSettingsResponseSchema,
-  ApprovalSettingsUpdateRequestSchema,
-  CliPathSettingsResponseSchema,
-  CliPathSettingsUpdateRequestSchema,
-  AuditListQuerySchema,
-  AuditListResponseSchema,
-  ChatAbortRequestSchema,
-  ChatAbortResponseSchema,
-  ChatSendRequestSchema,
-  ChatSendResponseSchema,
-  ConsoleStreamEventSchema,
-  EntityMemoryResponseSchema,
-  MemoryHealthResponseSchema,
-  MemoryEpisodeListResponseSchema,
-  MemoryOverviewResponseSchema,
-  MemoryPromotionDetailResponseSchema,
-  MemoryPromotionDecisionRequestSchema,
-  MemoryPromotionListResponseSchema,
-  MemoryPromotionReviewResponseSchema,
-  MemoryRecallResponseSchema,
-  MemorySearchResponseSchema,
-  OperationDetailResponseSchema,
-  OperationListQuerySchema,
-  OperationListResponseSchema,
-  OperationStreamEventSchema,
-  OperatorProfileResponseSchema,
-  OperatorProfileUpdateRequestSchema,
-  QueueTaskDetailResponseSchema,
   QueueTaskStateSchema,
-  RestartStrategyResponseSchema,
-  RestartStrategyUpdateRequestSchema,
-  SessionApprovalRequestSchema,
-  SessionApprovalResponseSchema,
-  SessionStreamEventSchema,
-  SessionCreateResponseSchema,
-  SessionDetailResponseSchema,
-  SessionListResponseSchema,
-  SettingsConnectivityResponseSchema,
-  SystemSummaryResponseSchema,
-  TeamSmokeLatestReportResponseSchema,
-  TeamSmokeRecentReportsResponseSchema,
   type AuditEvent,
-  type OperationDetail,
-  appVersion,
-  defaultEnvironmentId,
-  missionControlName
+  type OperationDetail
 } from "@openclaw-mission-control/shared";
+import { appendAuditEvent as appendPersistedAuditEvent } from "../audit-log.js";
+import { appendOperationRecord as appendPersistedOperationRecord } from "../operation-log.js";
+import { getOperatorProfile } from "../restart-settings.js";
 import {
-  appendAuditEvent as appendPersistedAuditEvent,
-  createOperationId,
-  mergeAuditEvents,
-  readPersistedAuditEvents
-} from "../audit-log.js";
-import {
-  appendOperationRecord as appendPersistedOperationRecord,
-  readOperationById,
-  readPersistedOperations
-} from "../operation-log.js";
-import {
-  buildConsoleStreamSnapshot,
-  diffConsoleStreamScopes
-} from "../console-stream.js";
-import { executeRestartByStrategy } from "../restart-engine.js";
-import {
-  getApprovalSettings,
-  getCliPathSettings,
-  getOperatorProfile,
-  getRestartStrategy,
-  recordApprovalResolution,
-  updateCliPathSettings,
-  updateApprovalSettings,
-  updateOperatorProfile,
-  updateRestartStrategy
-} from "../restart-settings.js";
-import { runRestartVerification } from "../restart-verification.js";
-import {
-  applyAgentDraft,
-  diffAgentDraft,
-  getAgentChangeState,
-  getAgentRevisionDetail,
-  patchAgentDraft,
-  rollbackAgent,
-  validateAgentDraft
-} from "../agent-change-control.js";
-import { getMemoryClient, parseMemoryScopeType } from "../memory-client.js";
-import {
-  buildOperatorApplyMemoryEvent,
-  buildOperatorApprovalMemoryEvent,
-  buildOperatorAnnotationMemoryEvent,
-  buildOperatorRestartMemoryEvent,
-  buildOperatorRestartVerificationMemoryEvent,
-  buildOperatorRollbackMemoryEvent,
-  buildOperatorValidationMemoryEvent,
-  emitMemoryIngestEvents
-} from "../memory-ingest-client.js";
-import {
-  parseMemoryAnnotationRequest,
-  toMemoryReference
-} from "../memory-annotation.js";
-import {
-  loadTeamWorkflowLane,
-  loadTeamWorkflowReadModel
-} from "../team-workflow-read-model.js";
-import {
-  loadLatestTeamSmokeReport,
-  loadRecentTeamSmokeReports
-} from "../team-smoke-report-read-model.js";
-import { loadQueueTaskDetail } from "../queue-task-read-model.js";
-import { transitionQueueTaskState } from "../queue-task-write-model.js";
-import {
-  getGatewayChatBridge,
-  stopGatewayChatBridge
-} from "../openclaw-gateway-stream.js";
-import { abortSessionRun, sendSessionMessage, startNewSession } from "../openclaw-chat.js";
-import {
-  inspectOpenClawBin,
-  resetResolvedOpenClawBin,
   type OpenClawBinSource
 } from "../openclaw-bin.js";
-import { invalidateReadModelCache, loadReadModel } from "../openclaw-read-model.js";
 
 export function createRequestId(prefix: string) {
   return `${prefix}_${Date.now()}`;

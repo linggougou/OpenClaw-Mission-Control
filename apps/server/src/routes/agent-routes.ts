@@ -1,14 +1,12 @@
-import Fastify from "fastify";
-import { pathToFileURL } from "node:url";
 import {
   AgentApplyRequestSchema,
   AgentApplyResponseSchema,
   AgentChangeStateResponseSchema,
   AgentDetailResponseSchema,
   AgentDiffResponseSchema,
-  AgentMemoryResponseSchema,
   AgentDraftPatchRequestSchema,
   AgentListResponseSchema,
+  AgentMemoryResponseSchema,
   AgentRevisionDetailResponseSchema,
   AgentRestartRequestSchema,
   AgentRestartResponseSchema,
@@ -17,81 +15,16 @@ import {
   AgentRollbackRequestSchema,
   AgentRollbackResponseSchema,
   AgentValidateResponseSchema,
-  AppHealthSchema,
-  ApprovalSettingsResponseSchema,
-  ApprovalSettingsUpdateRequestSchema,
-  CliPathSettingsResponseSchema,
-  CliPathSettingsUpdateRequestSchema,
-  AuditListQuerySchema,
-  AuditListResponseSchema,
-  ChatAbortRequestSchema,
-  ChatAbortResponseSchema,
-  ChatSendRequestSchema,
-  ChatSendResponseSchema,
-  ConsoleStreamEventSchema,
-  EntityMemoryResponseSchema,
-  MemoryHealthResponseSchema,
   MemoryEpisodeListResponseSchema,
-  MemoryOverviewResponseSchema,
-  MemoryPromotionDetailResponseSchema,
-  MemoryPromotionDecisionRequestSchema,
-  MemoryPromotionListResponseSchema,
-  MemoryPromotionReviewResponseSchema,
-  MemoryRecallResponseSchema,
-  MemorySearchResponseSchema,
-  OperationDetailResponseSchema,
-  OperationListQuerySchema,
-  OperationListResponseSchema,
-  OperationStreamEventSchema,
-  OperatorProfileResponseSchema,
-  OperatorProfileUpdateRequestSchema,
-  QueueTaskDetailResponseSchema,
-  QueueTaskStateSchema,
-  RestartStrategyResponseSchema,
-  RestartStrategyUpdateRequestSchema,
-  SessionApprovalRequestSchema,
-  SessionApprovalResponseSchema,
-  SessionStreamEventSchema,
-  SessionCreateResponseSchema,
-  SessionDetailResponseSchema,
-  SessionListResponseSchema,
-  SettingsConnectivityResponseSchema,
-  SystemSummaryResponseSchema,
-  TeamSmokeLatestReportResponseSchema,
-  TeamSmokeRecentReportsResponseSchema,
-  type AuditEvent,
-  type OperationDetail,
-  appVersion,
-  defaultEnvironmentId,
-  missionControlName
 } from "@openclaw-mission-control/shared";
 import {
-  appendAuditEvent as appendPersistedAuditEvent,
   createOperationId,
-  mergeAuditEvents,
-  readPersistedAuditEvents
 } from "../audit-log.js";
 import {
-  appendOperationRecord as appendPersistedOperationRecord,
   readOperationById,
-  readPersistedOperations
 } from "../operation-log.js";
-import {
-  buildConsoleStreamSnapshot,
-  diffConsoleStreamScopes
-} from "../console-stream.js";
 import { executeRestartByStrategy } from "../restart-engine.js";
-import {
-  getApprovalSettings,
-  getCliPathSettings,
-  getOperatorProfile,
-  getRestartStrategy,
-  recordApprovalResolution,
-  updateCliPathSettings,
-  updateApprovalSettings,
-  updateOperatorProfile,
-  updateRestartStrategy
-} from "../restart-settings.js";
+import { getRestartStrategy } from "../restart-settings.js";
 import { runRestartVerification } from "../restart-verification.js";
 import {
   applyAgentDraft,
@@ -102,60 +35,24 @@ import {
   rollbackAgent,
   validateAgentDraft
 } from "../agent-change-control.js";
-import { getMemoryClient, parseMemoryScopeType } from "../memory-client.js";
+import { getMemoryClient } from "../memory-client.js";
 import {
   buildOperatorApplyMemoryEvent,
-  buildOperatorApprovalMemoryEvent,
-  buildOperatorAnnotationMemoryEvent,
   buildOperatorRestartMemoryEvent,
   buildOperatorRestartVerificationMemoryEvent,
   buildOperatorRollbackMemoryEvent,
   buildOperatorValidationMemoryEvent,
   emitMemoryIngestEvents
 } from "../memory-ingest-client.js";
-import {
-  parseMemoryAnnotationRequest,
-  toMemoryReference
-} from "../memory-annotation.js";
-import {
-  loadTeamWorkflowLane,
-  loadTeamWorkflowReadModel
-} from "../team-workflow-read-model.js";
-import {
-  loadLatestTeamSmokeReport,
-  loadRecentTeamSmokeReports
-} from "../team-smoke-report-read-model.js";
-import { loadQueueTaskDetail } from "../queue-task-read-model.js";
-import { transitionQueueTaskState } from "../queue-task-write-model.js";
-import {
-  getGatewayChatBridge,
-  stopGatewayChatBridge
-} from "../openclaw-gateway-stream.js";
-import { abortSessionRun, sendSessionMessage, startNewSession } from "../openclaw-chat.js";
-import {
-  inspectOpenClawBin,
-  resetResolvedOpenClawBin,
-  type OpenClawBinSource
-} from "../openclaw-bin.js";
 import { invalidateReadModelCache, loadReadModel } from "../openclaw-read-model.js";
+import { executeAgentActionRoute } from "./agent-route-helpers.js";
 import type { FastifyInstance } from "fastify";
 import {
   appendAuditEvent,
   appendOperationRecord,
-  buildApprovalDecisionMessage,
-  buildApprovalReasonText,
   createRequestId,
-  filterAuditEvents,
-  filterOperations,
-  getCurrentOperatorName,
-  getOpenClawBinSourceLabel,
-  getQueueStateTone,
-  getApprovalDecisionMeta,
   mapRestartResultMeta,
-  mapSendStatusResult,
-  mapStrategyTone,
   normalizeMultiValue,
-  paginateItems,
   reuseOperationSteps
 } from "../app/server-utils.js";
 
@@ -466,151 +363,150 @@ export default async function registerAgentRoutes(app: FastifyInstance) {
   });
   app.post("/api/agents/:agentId/validate", async (request, reply) => {
     const params = request.params as { agentId: string };
-    const agent = await loadAgentById(params.agentId);
+    return executeAgentActionRoute({
+      request,
+      reply,
+      agentId: params.agentId,
+      includeOperationId: true,
+      handler: async (context) => {
+        const operationId = context.operationId ?? createOperationId();
 
-    if (!agent) {
-      return reply.code(404).send({
-        ok: false,
-        message: `Agent ${params.agentId} was not found.`
-      });
-    }
+        try {
+          const result = await validateAgentDraft(context.agent);
 
-    const operationId = createOperationId();
-
-    try {
-      const result = await validateAgentDraft(agent);
-
-      await appendOperationRecord({
-        operationId,
-        type: "validate",
-        status: "succeeded",
-        summary: result.valid ? "草稿校验通过。" : "草稿校验未通过。",
-        agentId: agent.id,
-        nextStep: result.valid ? "diff" : "fix_draft",
-        steps: [
-          {
-            key: "load_draft",
-            label: "读取草稿",
-            status: "succeeded"
-          },
-          {
-            key: "run_rules",
-            label: "执行校验规则",
-            status: "succeeded",
-            detail: `错误 ${result.issues.length} 条，警告 ${result.warnings.length} 条。`
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.validate",
-        title: "执行草稿校验",
-        actor: "值班控制台",
-        target: agent.id,
-        result: result.valid ? "通过" : "未通过",
-        tone: result.valid ? "mint" : "amber",
-        detail: result.valid
-          ? "草稿已通过校验，可继续预览差异并应用。"
-          : `发现 ${result.issues.length} 条错误、${result.warnings.length} 条警告。`,
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorValidationMemoryEvent({
+          await appendOperationRecord({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
+            type: "validate",
             status: "succeeded",
-            valid: result.valid,
-            issueCount: result.issues.length,
-            warningCount: result.warnings.length,
-            nextStep: result.valid ? "diff" : "fix_draft"
-          })
-        ]
-      });
+            summary: result.valid ? "草稿校验通过。" : "草稿校验未通过。",
+            agentId: context.agent.id,
+            nextStep: result.valid ? "diff" : "fix_draft",
+            steps: [
+              {
+                key: "load_draft",
+                label: "读取草稿",
+                status: "succeeded"
+              },
+              {
+                key: "run_rules",
+                label: "执行校验规则",
+                status: "succeeded",
+                detail: `错误 ${result.issues.length} 条，警告 ${result.warnings.length} 条。`
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
 
-      return AgentValidateResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("agent_validate"),
-        data: {
-          ...result,
-          operationId
+          await appendAuditEvent({
+            operationId,
+            kind: "agent.validate",
+            title: "执行草稿校验",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: result.valid ? "通过" : "未通过",
+            tone: result.valid ? "mint" : "amber",
+            detail: result.valid
+              ? "草稿已通过校验，可继续预览差异并应用。"
+              : `发现 ${result.issues.length} 条错误、${result.warnings.length} 条警告。`,
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
+
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorValidationMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "succeeded",
+                valid: result.valid,
+                issueCount: result.issues.length,
+                warningCount: result.warnings.length,
+                nextStep: result.valid ? "diff" : "fix_draft"
+              })
+            ]
+          });
+
+          return AgentValidateResponseSchema.parse({
+            ok: true,
+            requestId: createRequestId("agent_validate"),
+            data: {
+              ...result,
+              operationId
+            }
+          });
+        } catch (error) {
+          request.log.error(error);
+
+          await appendOperationRecord({
+            operationId,
+            type: "validate",
+            status: "failed",
+            summary: "草稿校验执行失败。",
+            agentId: context.agent.id,
+            error: error instanceof Error ? error.message : "未知错误",
+            steps: [
+              {
+                key: "load_draft",
+                label: "读取草稿",
+                status: "succeeded"
+              },
+              {
+                key: "run_rules",
+                label: "执行校验规则",
+                status: "failed",
+                detail: error instanceof Error ? error.message : "未知错误"
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
+
+          await appendAuditEvent({
+            operationId,
+            kind: "agent.validate",
+            title: "执行草稿校验失败",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: "失败",
+            tone: "rust",
+            detail: error instanceof Error ? error.message : "草稿校验发生未知错误。",
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
+
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorValidationMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "failed",
+                valid: false,
+                issueCount: 0,
+                warningCount: 0,
+                nextStep: "fix_draft",
+                error: error instanceof Error ? error.message : "未知错误"
+              })
+            ]
+          });
+
+          return reply.code(500).send({
+            ok: false,
+            message: "草稿校验失败。"
+          });
         }
-      });
-    } catch (error) {
-      request.log.error(error);
-
-      await appendOperationRecord({
-        operationId,
-        type: "validate",
-        status: "failed",
-        summary: "草稿校验执行失败。",
-        agentId: agent.id,
-        error: error instanceof Error ? error.message : "未知错误",
-        steps: [
-          {
-            key: "load_draft",
-            label: "读取草稿",
-            status: "succeeded"
-          },
-          {
-            key: "run_rules",
-            label: "执行校验规则",
-            status: "failed",
-            detail: error instanceof Error ? error.message : "未知错误"
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.validate",
-        title: "执行草稿校验失败",
-        actor: "值班控制台",
-        target: agent.id,
-        result: "失败",
-        tone: "rust",
-        detail: error instanceof Error ? error.message : "草稿校验发生未知错误。",
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorValidationMemoryEvent({
-            operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
-            status: "failed",
-            valid: false,
-            issueCount: 0,
-            warningCount: 0,
-            nextStep: "fix_draft",
-            error: error instanceof Error ? error.message : "未知错误"
-          })
-        ]
-      });
-
-      return reply.code(500).send({
-        ok: false,
-        message: "草稿校验失败。"
-      });
-    }
+      }
+    });
   });
   app.get("/api/agents/:agentId/diff", async (request, reply) => {
     const params = request.params as { agentId: string };
@@ -640,488 +536,461 @@ export default async function registerAgentRoutes(app: FastifyInstance) {
   });
   app.post("/api/agents/:agentId/apply", async (request, reply) => {
     const params = request.params as { agentId: string };
-    const bodyResult = AgentApplyRequestSchema.safeParse(request.body ?? {});
+    return executeAgentActionRoute({
+      request,
+      reply,
+      agentId: params.agentId,
+      bodySchema: AgentApplyRequestSchema,
+      includeOperationId: true,
+      handler: async (context) => {
+        const operationId = context.operationId ?? createOperationId();
 
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
+        try {
+          const result = await applyAgentDraft({
+            agent: context.agent,
+            ...(context.body.draftId ? { draftId: context.body.draftId } : {}),
+            ...(context.body.label ? { label: context.body.label } : {})
+          });
 
-    const agent = await loadAgentById(params.agentId);
+          invalidateReadModelCache();
 
-    if (!agent) {
-      return reply.code(404).send({
-        ok: false,
-        message: `Agent ${params.agentId} was not found.`
-      });
-    }
-
-    const operationId = createOperationId();
-
-    try {
-      const result = await applyAgentDraft({
-        agent,
-        ...(bodyResult.data.draftId ? { draftId: bodyResult.data.draftId } : {}),
-        ...(bodyResult.data.label ? { label: bodyResult.data.label } : {})
-      });
-
-      invalidateReadModelCache();
-
-      await appendOperationRecord({
-        operationId,
-        type: "apply",
-        status: "succeeded",
-        summary: `草稿已应用，生成修订 ${result.revisionId}。`,
-        agentId: agent.id,
-        revisionId: result.revisionId,
-        nextStep: result.restartRequired ? "restart_verify" : "observe",
-        steps: [
-          {
-            key: "preflight",
-            label: "应用前检查",
-            status: "succeeded"
-          },
-          {
-            key: "gateway_update",
-            label: "写入 Gateway 配置",
-            status: "succeeded"
-          },
-          {
-            key: "commit_revision",
-            label: "写入修订记录",
-            status: "succeeded"
-          },
-          {
-            key: "post_apply_verify",
-            label: "应用后校验",
-            status: "succeeded",
-            detail: result.restartRequired
-              ? "检测到运行字段变更，建议执行重启验证。"
-              : "未检测到必须重启的字段。"
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.apply",
-        title: "应用智能体草稿",
-        actor: "值班控制台",
-        target: agent.id,
-        result: "已应用",
-        tone: "mint",
-        detail: `已应用草稿并生成新修订 ${result.revisionId}。`,
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorApplyMemoryEvent({
+          await appendOperationRecord({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
+            type: "apply",
             status: "succeeded",
+            summary: `草稿已应用，生成修订 ${result.revisionId}。`,
+            agentId: context.agent.id,
             revisionId: result.revisionId,
-            restartRequired: result.restartRequired,
-            nextStep: result.restartRequired ? "restart_verify" : "observe"
-          })
-        ]
-      });
+            nextStep: result.restartRequired ? "restart_verify" : "observe",
+            steps: [
+              {
+                key: "preflight",
+                label: "应用前检查",
+                status: "succeeded"
+              },
+              {
+                key: "gateway_update",
+                label: "写入 Gateway 配置",
+                status: "succeeded"
+              },
+              {
+                key: "commit_revision",
+                label: "写入修订记录",
+                status: "succeeded"
+              },
+              {
+                key: "post_apply_verify",
+                label: "应用后校验",
+                status: "succeeded",
+                detail: result.restartRequired
+                  ? "检测到运行字段变更，建议执行重启验证。"
+                  : "未检测到必须重启的字段。"
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
 
-      return AgentApplyResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("agent_apply"),
-        data: {
-          operationId,
-          status: "succeeded",
-          nextStep: result.restartRequired ? "restart_verify" : "observe",
-          revisionId: result.revisionId,
-          restartRequired: result.restartRequired
-        }
-      });
-    } catch (error) {
-      request.log.error(error);
-
-      await appendOperationRecord({
-        operationId,
-        type: "apply",
-        status: "failed",
-        summary: "草稿应用失败。",
-        agentId: agent.id,
-        error: error instanceof Error ? error.message : "未知错误",
-        steps: [
-          {
-            key: "preflight",
-            label: "应用前检查",
-            status: "succeeded"
-          },
-          {
-            key: "gateway_update",
-            label: "写入 Gateway 配置",
-            status: "failed",
-            detail: error instanceof Error ? error.message : "未知错误"
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.apply",
-        title: "应用智能体草稿失败",
-        actor: "值班控制台",
-        target: agent.id,
-        result: "失败",
-        tone: "rust",
-        detail:
-          error instanceof Error ? error.message : "应用草稿时发生未知错误。",
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorApplyMemoryEvent({
+          await appendAuditEvent({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
-            status: "failed",
-            error: error instanceof Error ? error.message : "未知错误",
-            nextStep: "fix_draft"
-          })
-        ]
-      });
+            kind: "agent.apply",
+            title: "应用智能体草稿",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: "已应用",
+            tone: "mint",
+            detail: `已应用草稿并生成新修订 ${result.revisionId}。`,
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
 
-      return reply.code(400).send({
-        ok: false,
-        message: error instanceof Error ? error.message : "应用草稿失败。"
-      });
-    }
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorApplyMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "succeeded",
+                revisionId: result.revisionId,
+                restartRequired: result.restartRequired,
+                nextStep: result.restartRequired ? "restart_verify" : "observe"
+              })
+            ]
+          });
+
+          return AgentApplyResponseSchema.parse({
+            ok: true,
+            requestId: createRequestId("agent_apply"),
+            data: {
+              operationId,
+              status: "succeeded",
+              nextStep: result.restartRequired ? "restart_verify" : "observe",
+              revisionId: result.revisionId,
+              restartRequired: result.restartRequired
+            }
+          });
+        } catch (error) {
+          request.log.error(error);
+
+          await appendOperationRecord({
+            operationId,
+            type: "apply",
+            status: "failed",
+            summary: "草稿应用失败。",
+            agentId: context.agent.id,
+            error: error instanceof Error ? error.message : "未知错误",
+            steps: [
+              {
+                key: "preflight",
+                label: "应用前检查",
+                status: "succeeded"
+              },
+              {
+                key: "gateway_update",
+                label: "写入 Gateway 配置",
+                status: "failed",
+                detail: error instanceof Error ? error.message : "未知错误"
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
+
+          await appendAuditEvent({
+            operationId,
+            kind: "agent.apply",
+            title: "应用智能体草稿失败",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: "失败",
+            tone: "rust",
+            detail:
+              error instanceof Error ? error.message : "应用草稿时发生未知错误。",
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
+
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorApplyMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "failed",
+                error: error instanceof Error ? error.message : "未知错误",
+                nextStep: "fix_draft"
+              })
+            ]
+          });
+
+          return reply.code(400).send({
+            ok: false,
+            message: error instanceof Error ? error.message : "应用草稿失败。"
+          });
+        }
+      }
+    });
   });
   app.post("/api/agents/:agentId/rollback", async (request, reply) => {
     const params = request.params as { agentId: string };
-    const bodyResult = AgentRollbackRequestSchema.safeParse(request.body ?? {});
+    return executeAgentActionRoute({
+      request,
+      reply,
+      agentId: params.agentId,
+      bodySchema: AgentRollbackRequestSchema,
+      includeOperationId: true,
+      handler: async (context) => {
+        const operationId = context.operationId ?? createOperationId();
 
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
+        try {
+          const rollback = await rollbackAgent({
+            agent: context.agent,
+            targetRevisionId: context.body.targetRevisionId,
+            ...(context.body.reason ? { reason: context.body.reason } : {})
+          });
 
-    const agent = await loadAgentById(params.agentId);
+          invalidateReadModelCache();
 
-    if (!agent) {
-      return reply.code(404).send({
-        ok: false,
-        message: `Agent ${params.agentId} was not found.`
-      });
-    }
-
-    const operationId = createOperationId();
-
-    try {
-      const rollback = await rollbackAgent({
-        agent,
-        targetRevisionId: bodyResult.data.targetRevisionId,
-        ...(bodyResult.data.reason ? { reason: bodyResult.data.reason } : {})
-      });
-
-      invalidateReadModelCache();
-
-      await appendOperationRecord({
-        operationId,
-        type: "rollback",
-        status: "succeeded",
-        summary: `已回滚到 ${bodyResult.data.targetRevisionId}。`,
-        agentId: agent.id,
-        revisionId: rollback.revisionId,
-        nextStep: "observe",
-        steps: [
-          {
-            key: "load_target",
-            label: "读取目标修订",
-            status: "succeeded"
-          },
-          {
-            key: "gateway_update",
-            label: "回放目标配置",
-            status: "succeeded"
-          },
-          {
-            key: "record_revision",
-            label: "生成回滚修订",
-            status: "succeeded"
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.rollback",
-        title: "执行修订回滚",
-        actor: "值班控制台",
-        target: agent.id,
-        result: "已回滚",
-        tone: "amber",
-        detail: `已回滚到 ${bodyResult.data.targetRevisionId}，生成修订 ${rollback.revisionId}。`,
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorRollbackMemoryEvent({
+          await appendOperationRecord({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
+            type: "rollback",
             status: "succeeded",
-            targetRevisionId: bodyResult.data.targetRevisionId,
+            summary: `已回滚到 ${context.body.targetRevisionId}。`,
+            agentId: context.agent.id,
             revisionId: rollback.revisionId,
-            ...(bodyResult.data.reason ? { reason: bodyResult.data.reason } : {})
-          })
-        ]
-      });
+            nextStep: "observe",
+            steps: [
+              {
+                key: "load_target",
+                label: "读取目标修订",
+                status: "succeeded"
+              },
+              {
+                key: "gateway_update",
+                label: "回放目标配置",
+                status: "succeeded"
+              },
+              {
+                key: "record_revision",
+                label: "生成回滚修订",
+                status: "succeeded"
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
 
-      return AgentRollbackResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("agent_rollback"),
-        data: {
-          operationId,
-          status: "succeeded",
-          revisionId: rollback.revisionId,
-          targetRevisionId: bodyResult.data.targetRevisionId
-        }
-      });
-    } catch (error) {
-      request.log.error(error);
-
-      await appendOperationRecord({
-        operationId,
-        type: "rollback",
-        status: "failed",
-        summary: "修订回滚失败。",
-        agentId: agent.id,
-        error: error instanceof Error ? error.message : "未知错误",
-        steps: [
-          {
-            key: "load_target",
-            label: "读取目标修订",
-            status: "succeeded"
-          },
-          {
-            key: "gateway_update",
-            label: "回放目标配置",
-            status: "failed",
-            detail: error instanceof Error ? error.message : "未知错误"
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.rollback",
-        title: "执行修订回滚失败",
-        actor: "值班控制台",
-        target: agent.id,
-        result: "失败",
-        tone: "rust",
-        detail:
-          error instanceof Error ? error.message : "回滚修订时发生未知错误。",
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorRollbackMemoryEvent({
+          await appendAuditEvent({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
-            status: "failed",
-            targetRevisionId: bodyResult.data.targetRevisionId,
-            ...(bodyResult.data.reason ? { reason: bodyResult.data.reason } : {}),
-            error: error instanceof Error ? error.message : "未知错误"
-          })
-        ]
-      });
+            kind: "agent.rollback",
+            title: "执行修订回滚",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: "已回滚",
+            tone: "amber",
+            detail: `已回滚到 ${context.body.targetRevisionId}，生成修订 ${rollback.revisionId}。`,
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
 
-      return reply.code(400).send({
-        ok: false,
-        message: error instanceof Error ? error.message : "执行回滚失败。"
-      });
-    }
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorRollbackMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "succeeded",
+                targetRevisionId: context.body.targetRevisionId,
+                revisionId: rollback.revisionId,
+                ...(context.body.reason ? { reason: context.body.reason } : {})
+              })
+            ]
+          });
+
+          return AgentRollbackResponseSchema.parse({
+            ok: true,
+            requestId: createRequestId("agent_rollback"),
+            data: {
+              operationId,
+              status: "succeeded",
+              revisionId: rollback.revisionId,
+              targetRevisionId: context.body.targetRevisionId
+            }
+          });
+        } catch (error) {
+          request.log.error(error);
+
+          await appendOperationRecord({
+            operationId,
+            type: "rollback",
+            status: "failed",
+            summary: "修订回滚失败。",
+            agentId: context.agent.id,
+            error: error instanceof Error ? error.message : "未知错误",
+            steps: [
+              {
+                key: "load_target",
+                label: "读取目标修订",
+                status: "succeeded"
+              },
+              {
+                key: "gateway_update",
+                label: "回放目标配置",
+                status: "failed",
+                detail: error instanceof Error ? error.message : "未知错误"
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
+
+          await appendAuditEvent({
+            operationId,
+            kind: "agent.rollback",
+            title: "执行修订回滚失败",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: "失败",
+            tone: "rust",
+            detail:
+              error instanceof Error ? error.message : "回滚修订时发生未知错误。",
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
+
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorRollbackMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "failed",
+                targetRevisionId: context.body.targetRevisionId,
+                ...(context.body.reason ? { reason: context.body.reason } : {}),
+                error: error instanceof Error ? error.message : "未知错误"
+              })
+            ]
+          });
+
+          return reply.code(400).send({
+            ok: false,
+            message: error instanceof Error ? error.message : "执行回滚失败。"
+          });
+        }
+      }
+    });
   });
   app.post("/api/agents/:agentId/restart", async (request, reply) => {
     const params = request.params as { agentId: string };
-    const bodyResult = AgentRestartRequestSchema.safeParse(request.body ?? {});
+    return executeAgentActionRoute({
+      request,
+      reply,
+      agentId: params.agentId,
+      bodySchema: AgentRestartRequestSchema,
+      includeOperationId: true,
+      handler: async (context) => {
+        const operationId = context.operationId ?? createOperationId();
 
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
+        try {
+          const strategy = await getRestartStrategy();
+          const restartResult = await executeRestartByStrategy({
+            strategy,
+            forceManual: context.body.mode === "manual"
+          });
+          const resultMeta = mapRestartResultMeta(restartResult.status);
 
-    const agent = await loadAgentById(params.agentId);
-
-    if (!agent) {
-      return reply.code(404).send({
-        ok: false,
-        message: `Agent ${params.agentId} was not found.`
-      });
-    }
-
-    const operationId = createOperationId();
-
-    try {
-      const strategy = await getRestartStrategy();
-      const restartResult = await executeRestartByStrategy({
-        strategy,
-        forceManual: bodyResult.data.mode === "manual"
-      });
-      const resultMeta = mapRestartResultMeta(restartResult.status);
-
-      await appendOperationRecord({
-        operationId,
-        type: "restart",
-        status: restartResult.status,
-        summary: restartResult.message,
-        agentId: agent.id,
-        nextStep: restartResult.nextStep,
-        steps: restartResult.steps
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.restart",
-        title: "执行智能体重启",
-        actor: "值班控制台",
-        target: agent.id,
-        result: resultMeta.result,
-        tone: resultMeta.tone,
-        detail: restartResult.message,
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorRestartMemoryEvent({
+          await appendOperationRecord({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
+            type: "restart",
             status: restartResult.status,
-            restartType: restartResult.restartType,
+            summary: restartResult.message,
+            agentId: context.agent.id,
             nextStep: restartResult.nextStep,
-            message: restartResult.message,
-          })
-        ]
-      });
+            steps: restartResult.steps
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
 
-      invalidateReadModelCache();
-
-      return AgentRestartResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("agent_restart"),
-        data: {
-          operationId,
-          status: restartResult.status,
-          restartType: restartResult.restartType,
-          nextStep: restartResult.nextStep,
-          message: restartResult.message
-        }
-      });
-    } catch (error) {
-      request.log.error(error);
-
-      await appendOperationRecord({
-        operationId,
-        type: "restart",
-        status: "failed",
-        summary: "重启流程执行失败。",
-        agentId: agent.id,
-        nextStep: "manual_restart",
-        error: error instanceof Error ? error.message : "未知错误",
-        steps: [
-          {
-            key: "dispatch_restart",
-            label: "发起重启流程",
-            status: "failed",
-            detail: error instanceof Error ? error.message : "未知错误"
-          }
-        ]
-      }).catch((operationError) => {
-        request.log.error(operationError);
-      });
-
-      await appendAuditEvent({
-        operationId,
-        kind: "agent.restart",
-        title: "执行智能体重启失败",
-        actor: "值班控制台",
-        target: agent.id,
-        result: "失败",
-        tone: "rust",
-        detail: error instanceof Error ? error.message : "重启流程发生未知错误。",
-        agentId: agent.id
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      void emitMemoryIngestEvents({
-        logger: request.log,
-        events: [
-          buildOperatorRestartMemoryEvent({
+          await appendAuditEvent({
             operationId,
-            agent: {
-              id: agent.id,
-              name: agent.name
-            },
-            status: "failed",
-            error: error instanceof Error ? error.message : "未知错误",
-            nextStep: "manual_restart"
-          })
-        ]
-      });
+            kind: "agent.restart",
+            title: "执行智能体重启",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: resultMeta.result,
+            tone: resultMeta.tone,
+            detail: restartResult.message,
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
 
-      return reply.code(500).send({
-        ok: false,
-        message: "执行重启流程失败。"
-      });
-    }
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorRestartMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: restartResult.status,
+                restartType: restartResult.restartType,
+                nextStep: restartResult.nextStep,
+                message: restartResult.message,
+              })
+            ]
+          });
+
+          invalidateReadModelCache();
+
+          return AgentRestartResponseSchema.parse({
+            ok: true,
+            requestId: createRequestId("agent_restart"),
+            data: {
+              operationId,
+              status: restartResult.status,
+              restartType: restartResult.restartType,
+              nextStep: restartResult.nextStep,
+              message: restartResult.message
+            }
+          });
+        } catch (error) {
+          request.log.error(error);
+
+          await appendOperationRecord({
+            operationId,
+            type: "restart",
+            status: "failed",
+            summary: "重启流程执行失败。",
+            agentId: context.agent.id,
+            nextStep: "manual_restart",
+            error: error instanceof Error ? error.message : "未知错误",
+            steps: [
+              {
+                key: "dispatch_restart",
+                label: "发起重启流程",
+                status: "failed",
+                detail: error instanceof Error ? error.message : "未知错误"
+              }
+            ]
+          }).catch((operationError) => {
+            request.log.error(operationError);
+          });
+
+          await appendAuditEvent({
+            operationId,
+            kind: "agent.restart",
+            title: "执行智能体重启失败",
+            actor: "值班控制台",
+            target: context.agent.id,
+            result: "失败",
+            tone: "rust",
+            detail: error instanceof Error ? error.message : "重启流程发生未知错误。",
+            agentId: context.agent.id
+          }).catch((auditError) => {
+            request.log.error(auditError);
+          });
+
+          void emitMemoryIngestEvents({
+            logger: request.log,
+            events: [
+              buildOperatorRestartMemoryEvent({
+                operationId,
+                agent: {
+                  id: context.agent.id,
+                  name: context.agent.name
+                },
+                status: "failed",
+                error: error instanceof Error ? error.message : "未知错误",
+                nextStep: "manual_restart"
+              })
+            ]
+          });
+
+          return reply.code(500).send({
+            ok: false,
+            message: "执行重启流程失败。"
+          });
+        }
+      }
+    });
   });
   app.post("/api/agents/:agentId/restart-verify", async (request, reply) => {
     const params = request.params as { agentId: string };

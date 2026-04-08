@@ -1,163 +1,36 @@
-import Fastify from "fastify";
-import { pathToFileURL } from "node:url";
 import {
-  AgentApplyRequestSchema,
-  AgentApplyResponseSchema,
-  AgentChangeStateResponseSchema,
-  AgentDetailResponseSchema,
-  AgentDiffResponseSchema,
-  AgentMemoryResponseSchema,
-  AgentDraftPatchRequestSchema,
-  AgentListResponseSchema,
-  AgentRevisionDetailResponseSchema,
-  AgentRestartRequestSchema,
-  AgentRestartResponseSchema,
-  AgentRestartVerifyRequestSchema,
-  AgentRestartVerifyResponseSchema,
-  AgentRollbackRequestSchema,
-  AgentRollbackResponseSchema,
-  AgentValidateResponseSchema,
-  AppHealthSchema,
   ApprovalSettingsResponseSchema,
   ApprovalSettingsUpdateRequestSchema,
   CliPathSettingsResponseSchema,
   CliPathSettingsUpdateRequestSchema,
-  AuditListQuerySchema,
-  AuditListResponseSchema,
-  ChatAbortRequestSchema,
-  ChatAbortResponseSchema,
-  ChatSendRequestSchema,
-  ChatSendResponseSchema,
-  ConsoleStreamEventSchema,
-  EntityMemoryResponseSchema,
-  MemoryHealthResponseSchema,
-  MemoryEpisodeListResponseSchema,
-  MemoryOverviewResponseSchema,
-  MemoryPromotionDetailResponseSchema,
-  MemoryPromotionDecisionRequestSchema,
-  MemoryPromotionListResponseSchema,
-  MemoryPromotionReviewResponseSchema,
-  MemoryRecallResponseSchema,
-  MemorySearchResponseSchema,
-  OperationDetailResponseSchema,
-  OperationListQuerySchema,
-  OperationListResponseSchema,
-  OperationStreamEventSchema,
   OperatorProfileResponseSchema,
   OperatorProfileUpdateRequestSchema,
-  QueueTaskDetailResponseSchema,
-  QueueTaskStateSchema,
   RestartStrategyResponseSchema,
   RestartStrategyUpdateRequestSchema,
-  SessionApprovalRequestSchema,
-  SessionApprovalResponseSchema,
-  SessionStreamEventSchema,
-  SessionCreateResponseSchema,
-  SessionDetailResponseSchema,
-  SessionListResponseSchema,
   SettingsConnectivityResponseSchema,
-  SystemSummaryResponseSchema,
-  TeamSmokeLatestReportResponseSchema,
-  TeamSmokeRecentReportsResponseSchema,
-  type AuditEvent,
-  type OperationDetail,
-  appVersion,
-  defaultEnvironmentId,
-  missionControlName
 } from "@openclaw-mission-control/shared";
-import {
-  appendAuditEvent as appendPersistedAuditEvent,
-  createOperationId,
-  mergeAuditEvents,
-  readPersistedAuditEvents
-} from "../audit-log.js";
-import {
-  appendOperationRecord as appendPersistedOperationRecord,
-  readOperationById,
-  readPersistedOperations
-} from "../operation-log.js";
-import {
-  buildConsoleStreamSnapshot,
-  diffConsoleStreamScopes
-} from "../console-stream.js";
-import { executeRestartByStrategy } from "../restart-engine.js";
 import {
   getApprovalSettings,
   getCliPathSettings,
   getOperatorProfile,
   getRestartStrategy,
-  recordApprovalResolution,
   updateCliPathSettings,
   updateApprovalSettings,
   updateOperatorProfile,
   updateRestartStrategy
 } from "../restart-settings.js";
-import { runRestartVerification } from "../restart-verification.js";
-import {
-  applyAgentDraft,
-  diffAgentDraft,
-  getAgentChangeState,
-  getAgentRevisionDetail,
-  patchAgentDraft,
-  rollbackAgent,
-  validateAgentDraft
-} from "../agent-change-control.js";
-import { getMemoryClient, parseMemoryScopeType } from "../memory-client.js";
-import {
-  buildOperatorApplyMemoryEvent,
-  buildOperatorApprovalMemoryEvent,
-  buildOperatorAnnotationMemoryEvent,
-  buildOperatorRestartMemoryEvent,
-  buildOperatorRestartVerificationMemoryEvent,
-  buildOperatorRollbackMemoryEvent,
-  buildOperatorValidationMemoryEvent,
-  emitMemoryIngestEvents
-} from "../memory-ingest-client.js";
-import {
-  parseMemoryAnnotationRequest,
-  toMemoryReference
-} from "../memory-annotation.js";
-import {
-  loadTeamWorkflowLane,
-  loadTeamWorkflowReadModel
-} from "../team-workflow-read-model.js";
-import {
-  loadLatestTeamSmokeReport,
-  loadRecentTeamSmokeReports
-} from "../team-smoke-report-read-model.js";
-import { loadQueueTaskDetail } from "../queue-task-read-model.js";
-import { transitionQueueTaskState } from "../queue-task-write-model.js";
-import {
-  getGatewayChatBridge,
-  stopGatewayChatBridge
-} from "../openclaw-gateway-stream.js";
-import { abortSessionRun, sendSessionMessage, startNewSession } from "../openclaw-chat.js";
 import {
   inspectOpenClawBin,
   resetResolvedOpenClawBin,
-  type OpenClawBinSource
 } from "../openclaw-bin.js";
 import { invalidateReadModelCache, loadReadModel } from "../openclaw-read-model.js";
 import type { FastifyInstance } from "fastify";
 import {
-  appendAuditEvent,
-  appendOperationRecord,
-  buildApprovalDecisionMessage,
-  buildApprovalReasonText,
   createRequestId,
-  filterAuditEvents,
-  filterOperations,
-  getCurrentOperatorName,
   getOpenClawBinSourceLabel,
-  getQueueStateTone,
-  getApprovalDecisionMeta,
-  mapRestartResultMeta,
-  mapSendStatusResult,
   mapStrategyTone,
-  normalizeMultiValue,
-  paginateItems,
-  reuseOperationSteps
 } from "../app/server-utils.js";
+import { executeSettingsPatchRoute } from "./settings-route-helpers.js";
 
 export default async function registerSettingsRoutes(app: FastifyInstance) {
   app.get("/api/settings/operator", async () => {
@@ -170,20 +43,12 @@ export default async function registerSettingsRoutes(app: FastifyInstance) {
     });
   });
   app.patch("/api/settings/operator", async (request, reply) => {
-    const bodyResult = OperatorProfileUpdateRequestSchema.safeParse(request.body ?? {});
-
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
-
-    try {
-      const profile = await updateOperatorProfile(bodyResult.data);
-      const operationId = createOperationId();
-
-      await appendAuditEvent({
+    return executeSettingsPatchRoute({
+      request,
+      reply,
+      bodySchema: OperatorProfileUpdateRequestSchema,
+      update: updateOperatorProfile,
+      buildAuditEvent: ({ data, operationId }) => ({
         operationId,
         kind: "settings.operator_updated",
         title: "更新值班人名称",
@@ -191,23 +56,16 @@ export default async function registerSettingsRoutes(app: FastifyInstance) {
         target: "settings.operator",
         result: "已更新",
         tone: "teal",
-        detail: `当前值班人已更新为 ${profile.name}。`
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      return OperatorProfileResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("operator_profile_update"),
-        data: profile
-      });
-    } catch (error) {
-      request.log.error(error);
-      return reply.code(500).send({
-        ok: false,
-        message: error instanceof Error ? error.message : "更新值班人名称失败。"
-      });
-    }
+        detail: `当前值班人已更新为 ${data.name}。`
+      }),
+      createSuccessResponse: ({ data }) =>
+        OperatorProfileResponseSchema.parse({
+          ok: true,
+          requestId: createRequestId("operator_profile_update"),
+          data
+        }),
+      failureMessage: "更新值班人名称失败。"
+    });
   });
   app.get("/api/settings/cli-path", async () => {
     const cliPathSettings = await getCliPathSettings();
@@ -219,49 +77,37 @@ export default async function registerSettingsRoutes(app: FastifyInstance) {
     });
   });
   app.patch("/api/settings/cli-path", async (request, reply) => {
-    const bodyResult = CliPathSettingsUpdateRequestSchema.safeParse(request.body ?? {});
-
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
-
-    try {
-      const cliPathSettings = await updateCliPathSettings(bodyResult.data);
-      resetResolvedOpenClawBin();
-      const operationId = createOperationId();
-
-      await appendAuditEvent({
+    return executeSettingsPatchRoute({
+      request,
+      reply,
+      bodySchema: CliPathSettingsUpdateRequestSchema,
+      update: updateCliPathSettings,
+      afterUpdate: () => {
+        resetResolvedOpenClawBin();
+      },
+      afterAudit: () => {
+        invalidateReadModelCache();
+      },
+      buildAuditEvent: ({ data, operationId }) => ({
         operationId,
         kind: "settings.cli_path_updated",
         title: "更新 OpenClaw CLI 路径",
-        actor: await getCurrentOperatorName(),
+        actor: "值班控制台",
         target: "settings.cli_path",
-        result: cliPathSettings.cliPath ? "已保存" : "已清空",
-        tone: cliPathSettings.cliPath ? "teal" : "amber",
-        detail: cliPathSettings.cliPath
-          ? `控制台已保存 openclaw CLI 路径：${cliPathSettings.cliPath}。`
+        result: data.cliPath ? "已保存" : "已清空",
+        tone: data.cliPath ? "teal" : "amber",
+        detail: data.cliPath
+          ? `控制台已保存 openclaw CLI 路径：${data.cliPath}。`
           : "控制台已清空保存的 CLI 路径，后续将回退到自动探测。"
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      invalidateReadModelCache();
-
-      return CliPathSettingsResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("cli_path_settings_update"),
-        data: cliPathSettings
-      });
-    } catch (error) {
-      request.log.error(error);
-      return reply.code(500).send({
-        ok: false,
-        message: error instanceof Error ? error.message : "更新 CLI 路径失败。"
-      });
-    }
+      }),
+      createSuccessResponse: ({ data }) =>
+        CliPathSettingsResponseSchema.parse({
+          ok: true,
+          requestId: createRequestId("cli_path_settings_update"),
+          data
+        }),
+      failureMessage: "更新 CLI 路径失败。"
+    });
   });
   app.get("/api/settings/approval", async () => {
     const approval = await getApprovalSettings();
@@ -273,44 +119,29 @@ export default async function registerSettingsRoutes(app: FastifyInstance) {
     });
   });
   app.patch("/api/settings/approval", async (request, reply) => {
-    const bodyResult = ApprovalSettingsUpdateRequestSchema.safeParse(request.body ?? {});
-
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
-
-    try {
-      const approval = await updateApprovalSettings(bodyResult.data);
-      const operationId = createOperationId();
-
-      await appendAuditEvent({
+    return executeSettingsPatchRoute({
+      request,
+      reply,
+      bodySchema: ApprovalSettingsUpdateRequestSchema,
+      update: updateApprovalSettings,
+      buildAuditEvent: ({ data, operationId }) => ({
         operationId,
         kind: "settings.approval_updated",
         title: "更新审批模板",
-        actor: await getCurrentOperatorName(),
+        actor: "值班控制台",
         target: "settings.approval",
         result: "已更新",
         tone: "teal",
-        detail: `当前审批模板已更新为 ${approval.templates.length} 条。`
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      return ApprovalSettingsResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("approval_settings_update"),
-        data: approval
-      });
-    } catch (error) {
-      request.log.error(error);
-      return reply.code(500).send({
-        ok: false,
-        message: error instanceof Error ? error.message : "更新审批模板失败。"
-      });
-    }
+        detail: `当前审批模板已更新为 ${data.templates.length} 条。`
+      }),
+      createSuccessResponse: ({ data }) =>
+        ApprovalSettingsResponseSchema.parse({
+          ok: true,
+          requestId: createRequestId("approval_settings_update"),
+          data
+        }),
+      failureMessage: "更新审批模板失败。"
+    });
   });
   app.get("/api/settings/restart-strategy", async () => {
     const strategy = await getRestartStrategy();
@@ -322,49 +153,34 @@ export default async function registerSettingsRoutes(app: FastifyInstance) {
     });
   });
   app.patch("/api/settings/restart-strategy", async (request, reply) => {
-    const bodyResult = RestartStrategyUpdateRequestSchema.safeParse(request.body ?? {});
-
-    if (!bodyResult.success) {
-      return reply.code(400).send({
-        ok: false,
-        message: bodyResult.error.issues[0]?.message ?? "请求参数不合法。"
-      });
-    }
-
-    try {
-      const strategy = await updateRestartStrategy(bodyResult.data);
-      const operationId = createOperationId();
-
-      await appendAuditEvent({
+    return executeSettingsPatchRoute({
+      request,
+      reply,
+      bodySchema: RestartStrategyUpdateRequestSchema,
+      update: updateRestartStrategy,
+      buildAuditEvent: ({ data, operationId }) => ({
         operationId,
         kind: "settings.restart_strategy_updated",
         title: "更新重启策略",
         actor: "值班控制台",
         target: "settings.restart_strategy",
         result: "已更新",
-        tone: mapStrategyTone(strategy.type),
+        tone: mapStrategyTone(data.type),
         detail:
-          strategy.type === "systemd"
-            ? `重启策略已更新为 systemd，service=${strategy.serviceName}。`
-            : strategy.type === "custom_command"
+          data.type === "systemd"
+            ? `重启策略已更新为 systemd，service=${data.serviceName}。`
+            : data.type === "custom_command"
               ? "重启策略已更新为 custom_command。"
               : "重启策略已更新为 manual。"
-      }).catch((auditError) => {
-        request.log.error(auditError);
-      });
-
-      return RestartStrategyResponseSchema.parse({
-        ok: true,
-        requestId: createRequestId("restart_strategy_update"),
-        data: strategy
-      });
-    } catch (error) {
-      request.log.error(error);
-      return reply.code(500).send({
-        ok: false,
-        message: error instanceof Error ? error.message : "更新重启策略失败。"
-      });
-    }
+      }),
+      createSuccessResponse: ({ data }) =>
+        RestartStrategyResponseSchema.parse({
+          ok: true,
+          requestId: createRequestId("restart_strategy_update"),
+          data
+        }),
+      failureMessage: "更新重启策略失败。"
+    });
   });
   app.get("/api/settings/connectivity", async () => {
     const readModel = await loadReadModel();

@@ -8,7 +8,11 @@ test("buildServer registers core routes", async () => {
   const routes = app.printRoutes();
 
   assert.match(routes, /healthz/);
+  assert.match(routes, /daily-digests/);
+  assert.match(routes, /import \(POST\)/);
   assert.match(routes, /summary/);
+  assert.match(routes, /operator \(GET, HEAD, PATCH\)/);
+  assert.match(routes, /restart-strategy \(GET, HEAD, PATCH\)/);
 
   await app.close();
 });
