@@ -176,6 +176,24 @@ create table if not exists memory_promotions (
   created_at timestamptz not null default now()
 );
 
+create table if not exists review_records (
+  id uuid primary key default gen_random_uuid(),
+  review_id text not null unique,
+  task_id text not null,
+  lane text not null,
+  review_level text not null check (review_level in ('L1', 'L2', 'L3')),
+  rubric_id text not null,
+  status text not null check (status in ('requested', 'completed')),
+  source text not null check (source in ('openclaw', 'mission_control', 'manual')),
+  request jsonb not null,
+  scorecard jsonb,
+  verdict jsonb,
+  verdict_markdown text,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists idx_entities_scope on entities(entity_type, entity_id);
 create index if not exists idx_relations_subject on relations(subject_entity_uid, predicate);
 create index if not exists idx_relations_object on relations(object_entity_uid);
@@ -201,3 +219,6 @@ create index if not exists idx_memory_promotions_decision on memory_promotions(d
 create index if not exists idx_memory_promotions_pending_queue
   on memory_promotions(target_type, created_at asc)
   where decision = 'pending';
+create index if not exists idx_review_records_task on review_records(task_id, coalesce(reviewed_at, updated_at) desc);
+create index if not exists idx_review_records_lane on review_records(lane, coalesce(reviewed_at, updated_at) desc);
+create index if not exists idx_review_records_status on review_records(status, updated_at desc);

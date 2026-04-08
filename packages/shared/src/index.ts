@@ -1500,6 +1500,198 @@ export const MemoryIngestSourceSchema = z.enum([
 ]);
 export type MemoryIngestSource = z.infer<typeof MemoryIngestSourceSchema>;
 
+export const MemoryReviewLevelSchema = z.enum(["L1", "L2", "L3"]);
+export type MemoryReviewLevel = z.infer<typeof MemoryReviewLevelSchema>;
+
+export const MemoryReviewVerdictSchema = z.enum([
+  "PASS",
+  "REVISE",
+  "REJECT"
+]);
+export type MemoryReviewVerdict = z.infer<typeof MemoryReviewVerdictSchema>;
+
+export const MemoryReviewRecordStatusSchema = z.enum([
+  "requested",
+  "completed"
+]);
+export type MemoryReviewRecordStatus = z.infer<
+  typeof MemoryReviewRecordStatusSchema
+>;
+
+export const MemoryReviewRoleStatusSchema = z.enum([
+  "pass",
+  "revise",
+  "reject",
+  "skipped"
+]);
+export type MemoryReviewRoleStatus = z.infer<
+  typeof MemoryReviewRoleStatusSchema
+>;
+
+export const MemoryReviewRoleOutcomeSchema = z.object({
+  status: MemoryReviewRoleStatusSchema,
+  reason: z.string().trim().min(1).optional()
+});
+export type MemoryReviewRoleOutcome = z.infer<
+  typeof MemoryReviewRoleOutcomeSchema
+>;
+
+export const MemoryReviewersSchema = z.object({
+  verifier: MemoryReviewRoleOutcomeSchema.optional(),
+  strict_judge: MemoryReviewRoleOutcomeSchema.optional(),
+  anti_slop_judge: MemoryReviewRoleOutcomeSchema.optional(),
+  chief_reviewer: MemoryReviewRoleOutcomeSchema.optional()
+});
+export type MemoryReviewers = z.infer<typeof MemoryReviewersSchema>;
+
+export const MemoryReviewHardGateStatusSchema = z.enum([
+  "pass",
+  "fail",
+  "skipped"
+]);
+export type MemoryReviewHardGateStatus = z.infer<
+  typeof MemoryReviewHardGateStatusSchema
+>;
+
+export const MemoryReviewHardGateSchema = z.object({
+  id: z.string().trim().min(1),
+  status: MemoryReviewHardGateStatusSchema,
+  evidence: z.string().trim().min(1)
+});
+export type MemoryReviewHardGate = z.infer<typeof MemoryReviewHardGateSchema>;
+
+export const MemoryReviewDimensionSchema = z.object({
+  id: z.string().trim().min(1),
+  score: z.number(),
+  maxScore: z.number().positive(),
+  reason: z.string().trim().min(1),
+  evidenceRefs: z.array(z.string().trim().min(1)).default([])
+});
+export type MemoryReviewDimension = z.infer<typeof MemoryReviewDimensionSchema>;
+
+export const MemoryReviewPenaltySeveritySchema = z.enum([
+  "light",
+  "medium",
+  "severe"
+]);
+export type MemoryReviewPenaltySeverity = z.infer<
+  typeof MemoryReviewPenaltySeveritySchema
+>;
+
+export const MemoryReviewPenaltySchema = z.object({
+  id: z.string().trim().min(1),
+  severity: MemoryReviewPenaltySeveritySchema,
+  deduction: z.number().nonnegative(),
+  reason: z.string().trim().min(1),
+  evidenceRefs: z.array(z.string().trim().min(1)).default([])
+});
+export type MemoryReviewPenalty = z.infer<typeof MemoryReviewPenaltySchema>;
+
+export const MemoryReviewTotalsSchema = z.object({
+  rawScore: z.number(),
+  penaltyTotal: z.number().nonnegative(),
+  finalScore: z.number()
+});
+export type MemoryReviewTotals = z.infer<typeof MemoryReviewTotalsSchema>;
+
+export const MemoryReviewRequestSchema = z.object({
+  reviewId: z.string().trim().min(1),
+  taskId: z.string().trim().min(1),
+  lane: z.string().trim().min(1),
+  reviewLevel: MemoryReviewLevelSchema,
+  rubricId: z.string().trim().min(1),
+  artifactRefs: z.array(z.string().trim().min(1)).min(1),
+  briefRef: z.string().trim().min(1).optional(),
+  selfCheckRef: z.string().trim().min(1).optional(),
+  verifierEvidenceRefs: z.array(z.string().trim().min(1)).default([]),
+  knownRisks: z.array(z.string().trim().min(1)).default([])
+});
+export type MemoryReviewRequest = z.infer<typeof MemoryReviewRequestSchema>;
+
+export const MemoryReviewVerdictSummarySchema = z.object({
+  reviewId: z.string().trim().min(1),
+  taskId: z.string().trim().min(1),
+  verdict: MemoryReviewVerdictSchema,
+  requiredFixes: z.array(z.string().trim().min(1)).default([]),
+  niceToHave: z.array(z.string().trim().min(1)).default([]),
+  reviewedAt: z.string()
+});
+export type MemoryReviewVerdictSummary = z.infer<
+  typeof MemoryReviewVerdictSummarySchema
+>;
+
+export const MemoryReviewScorecardSchema = z.object({
+  reviewId: z.string().trim().min(1),
+  taskId: z.string().trim().min(1),
+  lane: z.string().trim().min(1),
+  reviewLevel: MemoryReviewLevelSchema,
+  rubricId: z.string().trim().min(1),
+  artifactRefs: z.array(z.string().trim().min(1)).min(1),
+  hardGates: z.array(MemoryReviewHardGateSchema),
+  dimensions: z.array(MemoryReviewDimensionSchema),
+  penalties: z.array(MemoryReviewPenaltySchema),
+  totals: MemoryReviewTotalsSchema,
+  verdict: MemoryReviewVerdictSchema,
+  requiredFixes: z.array(z.string().trim().min(1)).default([]),
+  niceToHave: z.array(z.string().trim().min(1)).default([]),
+  reviewers: MemoryReviewersSchema,
+  reviewedAt: z.string()
+});
+export type MemoryReviewScorecard = z.infer<
+  typeof MemoryReviewScorecardSchema
+>;
+
+export const MemoryReviewRecordSaveCommandSchema = z.object({
+  request: MemoryReviewRequestSchema,
+  scorecard: MemoryReviewScorecardSchema.optional(),
+  verdict: MemoryReviewVerdictSummarySchema.optional(),
+  verdictMarkdown: z.string().trim().min(1).optional(),
+  source: MemoryIngestSourceSchema.default("manual")
+});
+export type MemoryReviewRecordSaveCommand = z.infer<
+  typeof MemoryReviewRecordSaveCommandSchema
+>;
+
+export const MemoryReviewListItemSchema = z.object({
+  reviewId: z.string().trim().min(1),
+  taskId: z.string().trim().min(1),
+  lane: z.string().trim().min(1),
+  reviewLevel: MemoryReviewLevelSchema,
+  rubricId: z.string().trim().min(1),
+  status: MemoryReviewRecordStatusSchema,
+  verdict: MemoryReviewVerdictSchema.nullable(),
+  source: MemoryIngestSourceSchema,
+  createdAt: z.string(),
+  reviewedAt: z.string().nullable()
+});
+export type MemoryReviewListItem = z.infer<typeof MemoryReviewListItemSchema>;
+
+export const MemoryReviewListDataSchema = z.object({
+  providerMode: MemoryProviderModeSchema,
+  status: DataSourceStatusSchema,
+  note: z.string(),
+  items: z.array(MemoryReviewListItemSchema)
+});
+export type MemoryReviewListData = z.infer<typeof MemoryReviewListDataSchema>;
+
+export const MemoryReviewRecordSchema = z.object({
+  reviewId: z.string().trim().min(1),
+  taskId: z.string().trim().min(1),
+  lane: z.string().trim().min(1),
+  reviewLevel: MemoryReviewLevelSchema,
+  rubricId: z.string().trim().min(1),
+  status: MemoryReviewRecordStatusSchema,
+  source: MemoryIngestSourceSchema,
+  request: MemoryReviewRequestSchema,
+  scorecard: MemoryReviewScorecardSchema.nullable(),
+  verdict: MemoryReviewVerdictSummarySchema.nullable(),
+  verdictMarkdown: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  reviewedAt: z.string().nullable()
+});
+export type MemoryReviewRecord = z.infer<typeof MemoryReviewRecordSchema>;
+
 export const MemoryIngestEventTypeSchema = z.enum([
   "session_summary",
   "decision",
@@ -1607,4 +1799,18 @@ export const MemoryPromotionDetailResponseSchema = createApiResponseSchema(
 );
 export type MemoryPromotionDetailResponse = z.infer<
   typeof MemoryPromotionDetailResponseSchema
+>;
+
+export const MemoryReviewListResponseSchema = createApiResponseSchema(
+  MemoryReviewListDataSchema
+);
+export type MemoryReviewListResponse = z.infer<
+  typeof MemoryReviewListResponseSchema
+>;
+
+export const MemoryReviewRecordResponseSchema = createApiResponseSchema(
+  MemoryReviewRecordSchema
+);
+export type MemoryReviewRecordResponse = z.infer<
+  typeof MemoryReviewRecordResponseSchema
 >;

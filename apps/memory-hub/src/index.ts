@@ -12,6 +12,9 @@ import {
   MemoryPromotionReviewCommandSchema,
   MemoryPromotionReviewResponseSchema,
   MemoryRecallResponseSchema,
+  MemoryReviewListResponseSchema,
+  MemoryReviewRecordResponseSchema,
+  MemoryReviewRecordSaveCommandSchema,
   MemoryScopeTypeSchema,
   MemorySearchResponseSchema
 } from "@openclaw-mission-control/shared";
@@ -222,6 +225,84 @@ function buildServer() {
       });
     } catch (error) {
       return sendHubError(reply, error, "写入 promotion 审核结果失败。");
+    }
+  });
+
+  app.get("/api/memory/review-records", async (request, reply) => {
+    const query = request.query as {
+      limit?: string;
+      taskId?: string;
+      lane?: string;
+    };
+    const limit = query.limit ? Number.parseInt(query.limit, 10) : undefined;
+
+    if (query.limit && (!Number.isFinite(limit) || (limit ?? 0) <= 0)) {
+      return reply.code(400).send({
+        ok: false,
+        message: "Invalid review record query."
+      });
+    }
+
+    try {
+      const data = await provider.listReviewRecords({
+        ...(limit ? { limit } : {}),
+        ...(query.taskId?.trim() ? { taskId: query.taskId.trim() } : {}),
+        ...(query.lane?.trim() ? { lane: query.lane.trim() } : {})
+      });
+
+      return MemoryReviewListResponseSchema.parse({
+        ok: true,
+        requestId: requestId("memory_hub_review_records"),
+        data
+      });
+    } catch (error) {
+      return sendHubError(reply, error, "读取 review records 列表失败。");
+    }
+  });
+
+  app.get("/api/memory/review-records/:reviewId", async (request, reply) => {
+    const { reviewId } = request.params as { reviewId: string };
+
+    try {
+      const data = await provider.getReviewRecord(reviewId);
+
+      if (!data) {
+        return reply.code(404).send({
+          ok: false,
+          message: `Review record ${reviewId} was not found.`
+        });
+      }
+
+      return MemoryReviewRecordResponseSchema.parse({
+        ok: true,
+        requestId: requestId("memory_hub_review_record"),
+        data
+      });
+    } catch (error) {
+      return sendHubError(reply, error, "读取 review record 详情失败。");
+    }
+  });
+
+  app.post("/api/memory/review-records", async (request, reply) => {
+    const parsedBody = MemoryReviewRecordSaveCommandSchema.safeParse(request.body);
+
+    if (!parsedBody.success) {
+      return reply.code(400).send({
+        ok: false,
+        message: "Invalid review record payload."
+      });
+    }
+
+    try {
+      const data = await provider.createReviewRecord(parsedBody.data);
+
+      return MemoryReviewRecordResponseSchema.parse({
+        ok: true,
+        requestId: requestId("memory_hub_review_record_save"),
+        data
+      });
+    } catch (error) {
+      return sendHubError(reply, error, "写入 review record 失败。");
     }
   });
 

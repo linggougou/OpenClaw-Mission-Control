@@ -28,6 +28,9 @@ import {
   type MemoryRecallPreview,
   type MemoryReference,
   type MemoryScopeType,
+  type MemoryReviewListData,
+  type MemoryReviewRecord,
+  type MemoryReviewRecordSaveCommand,
   type MemorySearchData,
   type MemorySearchItem,
   type MemorySourceHealth
@@ -45,6 +48,12 @@ import {
   enrichRecallDetail,
   type RecallExplainabilityLineage
 } from "./recall-explainability.js";
+import {
+  getReviewRecord as queryReviewRecord,
+  listReviewRecords as queryReviewRecords,
+  saveReviewRecord as insertReviewRecord,
+  type ReviewRecordListOptions
+} from "./review-records.js";
 import type { MemoryHubProvider } from "./provider-types.js";
 
 type PostgresMemoryHubProviderOptions = {
@@ -140,7 +149,8 @@ const REQUIRED_TABLES = [
   "recall_items",
   "ingestion_events",
   "ingestion_compactions",
-  "memory_promotions"
+  "memory_promotions",
+  "review_records"
 ] as const;
 
 function nowIso() {
@@ -1136,6 +1146,15 @@ export function createPostgresMemoryHubProvider(
       });
 
       return MemoryPromotionReviewResultSchema.parse(result);
+    },
+    async createReviewRecord(input: MemoryReviewRecordSaveCommand): Promise<MemoryReviewRecord> {
+      return insertReviewRecord(pool, input);
+    },
+    async listReviewRecords(input: ReviewRecordListOptions = {}): Promise<MemoryReviewListData> {
+      return queryReviewRecords(pool, input);
+    },
+    async getReviewRecord(reviewId: string): Promise<MemoryReviewRecord | null> {
+      return queryReviewRecord(pool, reviewId);
     },
     async getAgentMemory(agentId: string) {
       const client = await pool.connect();
