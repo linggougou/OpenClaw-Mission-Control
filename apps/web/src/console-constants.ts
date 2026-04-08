@@ -59,6 +59,11 @@ export const viewMeta: Record<
     title: "指挥台",
     description: "先看系统健康度、待处理动作和当前会话。"
   },
+  digest: {
+    eyebrow: "晨读归档",
+    title: "日报",
+    description: "查看每日抓取归档、切换期次，并用报纸版式阅读摘要正文。"
+  },
   queue: {
     eyebrow: "值班待办",
     title: "待办台",
@@ -110,6 +115,11 @@ export const navItems: Array<{
     id: "command-deck",
     short: "指",
     label: "指挥台"
+  },
+  {
+    id: "digest",
+    short: "报",
+    label: "日报"
   },
   {
     id: "queue",

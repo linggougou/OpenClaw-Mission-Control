@@ -107,6 +107,34 @@ export function ConsoleTopbarActions({
     );
   }
 
+  if (activeView === "digest") {
+    return (
+      <>
+        <button
+          className="action-button secondary"
+          onClick={() => setActiveView("command-deck")}
+          type="button"
+        >
+          返回指挥台
+        </button>
+        <button
+          className="action-button secondary"
+          onClick={() => setActiveView("docs-memory")}
+          type="button"
+        >
+          记忆治理
+        </button>
+        <button
+          className="action-button primary"
+          onClick={() => setActiveView("team")}
+          type="button"
+        >
+          打开团队控制台
+        </button>
+      </>
+    );
+  }
+
   if (activeView === "team") {
     return (
       <>

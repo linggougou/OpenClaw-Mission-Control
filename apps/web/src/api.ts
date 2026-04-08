@@ -22,6 +22,8 @@ import {
   ChatSendResponseSchema,
   CliPathSettingsResponseSchema,
   CliPathSettingsUpdateRequestSchema,
+  DailyDigestArchiveDetailResponseSchema,
+  DailyDigestArchiveListResponseSchema,
   MemoryHealthResponseSchema,
   MemoryPromotionDetailResponseSchema,
   MemoryRecallResponseSchema,
@@ -263,6 +265,22 @@ const TeamWorkflowLaneResponseSchema = z.object({
 
 export async function getSystemSummary() {
   const payload = await fetchJson("/api/system/summary", SystemSummaryResponseSchema);
+  return payload.data;
+}
+
+export async function getDailyDigestArchives() {
+  const payload = await fetchJson(
+    "/api/daily-digests",
+    DailyDigestArchiveListResponseSchema
+  );
+  return payload.data;
+}
+
+export async function getDailyDigestArchive(digestId: string) {
+  const payload = await fetchJson(
+    `/api/daily-digests/${encodeURIComponent(digestId)}`,
+    DailyDigestArchiveDetailResponseSchema
+  );
   return payload.data;
 }
 

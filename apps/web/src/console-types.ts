@@ -1,5 +1,7 @@
 import type {
   AgentStatus,
+  DailyDigestArchiveDetail as DailyDigestArchiveDetailContract,
+  DailyDigestArchiveListItem as DailyDigestArchiveListItemContract,
   QueueTaskDetail as QueueTaskDetailContract,
   QueueTaskHandoff,
   QueueTaskState
@@ -7,6 +9,7 @@ import type {
 
 export type ViewKey =
   | "command-deck"
+  | "digest"
   | "queue"
   | "agents"
   | "team"
@@ -21,6 +24,8 @@ export type StatusFilter = AgentStatus | "all";
 export type TeamFocus = "owner" | "blocked" | "handoff" | "review";
 export type TeamWorkflowState = "inbox" | "doing" | "blocked" | "review" | "done";
 export type QueueTaskDetail = QueueTaskDetailContract;
+export type DailyDigestArchiveListItem = DailyDigestArchiveListItemContract;
+export type DailyDigestArchiveDetail = DailyDigestArchiveDetailContract;
 
 export type TeamTaskSelection = {
   taskId: string;

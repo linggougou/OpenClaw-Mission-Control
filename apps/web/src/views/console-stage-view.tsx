@@ -16,6 +16,9 @@ const LazyAuditView = lazy(() =>
 const LazyDocsMemoryView = lazy(() =>
   import("./docs-memory-view").then((module) => ({ default: module.DocsMemoryView }))
 );
+const LazyDailyDigestView = lazy(() =>
+  import("./daily-digest-view").then((module) => ({ default: module.DailyDigestView }))
+);
 const LazyQueueView = lazy(() =>
   import("./queue-view").then((module) => ({ default: module.QueueView }))
 );
@@ -46,6 +49,7 @@ type AgentDetailStageProps = Omit<
   "onOpenAudit" | "selectedAgent"
 >;
 type DocsMemoryStageProps = ComponentProps<typeof LazyDocsMemoryView>;
+type DailyDigestStageProps = ComponentProps<typeof LazyDailyDigestView>;
 type TeamConsoleStageProps = ComponentProps<typeof LazyTeamConsoleView>;
 type SessionsStageProps = Omit<
   ComponentProps<typeof LazySessionsView>,
@@ -70,6 +74,7 @@ type ConsoleStageViewProps = {
   QueueStageProps &
   AgentsStageProps &
   AgentDetailStageProps &
+  DailyDigestStageProps &
   DocsMemoryStageProps &
   TeamConsoleStageProps &
   SessionsStageProps &
@@ -339,6 +344,30 @@ export function ConsoleStageView(props: ConsoleStageViewProps) {
             onApplyAgentDraft={props.onApplyAgentDraft}
             onRestartAgent={props.onRestartAgent}
             onVerifyRestart={props.onVerifyRestart}
+          />
+        </Suspense>
+      );
+    case "digest":
+      return (
+        <Suspense
+          fallback={
+            <DataStateView
+              title="正在加载日报归档"
+              copy="归档目录和正文分开读取，先把版面搭起来。"
+              actionLabel="加载中"
+            />
+          }
+        >
+          <LazyDailyDigestView
+            digestArchives={props.digestArchives}
+            isLoadingDigestArchives={props.isLoadingDigestArchives}
+            digestArchivesError={props.digestArchivesError}
+            selectedDigestId={props.selectedDigestId}
+            selectedDigestDetail={props.selectedDigestDetail}
+            isLoadingDigestDetail={props.isLoadingDigestDetail}
+            digestDetailError={props.digestDetailError}
+            onSelectDigest={props.onSelectDigest}
+            onRefreshDigests={props.onRefreshDigests}
           />
         </Suspense>
       );

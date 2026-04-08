@@ -241,6 +241,76 @@ export type SessionListResponse = z.infer<typeof SessionListResponseSchema>;
 export const SessionDetailResponseSchema = createApiResponseSchema(SessionRecordSchema);
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>;
 
+export const DailyDigestArchiveListItemSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  publishedAt: z.string(),
+  editionLabel: z.string(),
+  readingTimeMinutes: z.number().int().min(1),
+  sourceLabels: z.array(z.string()),
+  keyTopics: z.array(z.string()),
+  dateline: z.string()
+});
+export type DailyDigestArchiveListItem = z.infer<typeof DailyDigestArchiveListItemSchema>;
+
+export const DailyDigestArchiveSourceSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  itemCount: z.number().int().nonnegative()
+});
+export type DailyDigestArchiveSource = z.infer<typeof DailyDigestArchiveSourceSchema>;
+
+export const DailyDigestArchiveDetailSchema = DailyDigestArchiveListItemSchema.extend({
+  markdown: z.string(),
+  sources: z.array(DailyDigestArchiveSourceSchema)
+});
+export type DailyDigestArchiveDetail = z.infer<typeof DailyDigestArchiveDetailSchema>;
+
+export const DailyDigestArchiveListDataSchema = z.object({
+  items: z.array(DailyDigestArchiveListItemSchema)
+});
+export type DailyDigestArchiveListData = z.infer<typeof DailyDigestArchiveListDataSchema>;
+
+export const DailyDigestArchiveListResponseSchema = createApiResponseSchema(
+  DailyDigestArchiveListDataSchema
+);
+export type DailyDigestArchiveListResponse = z.infer<
+  typeof DailyDigestArchiveListResponseSchema
+>;
+
+export const DailyDigestArchiveDetailResponseSchema = createApiResponseSchema(
+  DailyDigestArchiveDetailSchema
+);
+export type DailyDigestArchiveDetailResponse = z.infer<
+  typeof DailyDigestArchiveDetailResponseSchema
+>;
+
+export const DailyDigestArchiveImportRequestSchema = z.object({
+  digest: DailyDigestArchiveDetailSchema
+});
+export type DailyDigestArchiveImportRequest = z.infer<
+  typeof DailyDigestArchiveImportRequestSchema
+>;
+
+export const DailyDigestArchiveImportResultSchema = z.object({
+  digestId: z.string(),
+  slug: z.string(),
+  archiveFile: z.string(),
+  storedAt: z.string()
+});
+export type DailyDigestArchiveImportResult = z.infer<
+  typeof DailyDigestArchiveImportResultSchema
+>;
+
+export const DailyDigestArchiveImportResponseSchema = createApiResponseSchema(
+  DailyDigestArchiveImportResultSchema
+);
+export type DailyDigestArchiveImportResponse = z.infer<
+  typeof DailyDigestArchiveImportResponseSchema
+>;
+
 export const PaginationMetaSchema = z.object({
   page: z.number().int().min(1),
   pageSize: z.number().int().min(1),

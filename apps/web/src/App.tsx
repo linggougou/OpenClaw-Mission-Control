@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   applyAgentDraft as requestApplyAgentDraft,
+  getDailyDigestArchive,
+  getDailyDigestArchives,
   getLatestTeamSmokeResult,
   getRecentTeamSmokeReports,
   getQueueTaskDetail,
@@ -28,6 +30,8 @@ import { useOperationFeed } from "./hooks/use-operation-feed";
 import { useSessionWorkflow } from "./hooks/use-session-workflow";
 import { useSettingsWorkflow } from "./hooks/use-settings-workflow";
 import type {
+  DailyDigestArchiveDetail,
+  DailyDigestArchiveListItem,
   QueueTaskDetail,
   TeamFocus,
   TeamTaskDetail,
@@ -276,6 +280,15 @@ export default function App() {
     useState<TeamWorkflowLaneDetail | null>(null);
   const [isLoadingTeamLaneDetail, setIsLoadingTeamLaneDetail] = useState(false);
   const [teamLaneDetailError, setTeamLaneDetailError] = useState<string | null>(null);
+  const [digestArchives, setDigestArchives] = useState<DailyDigestArchiveListItem[]>([]);
+  const [isLoadingDigestArchives, setIsLoadingDigestArchives] = useState(false);
+  const [digestArchivesError, setDigestArchivesError] = useState<string | null>(null);
+  const [selectedDigestId, setSelectedDigestId] = useState<string | null>(null);
+  const [selectedDigestDetail, setSelectedDigestDetail] =
+    useState<DailyDigestArchiveDetail | null>(null);
+  const [isLoadingDigestDetail, setIsLoadingDigestDetail] = useState(false);
+  const [digestDetailError, setDigestDetailError] = useState<string | null>(null);
+  const [digestDetailReloadToken, setDigestDetailReloadToken] = useState(0);
   const [latestOperationId, setLatestOperationId] = useState<string | null>(null);
   const [auditDirectActionState, setAuditDirectActionState] =
     useState<AuditDirectActionState>({
@@ -507,6 +520,39 @@ export default function App() {
         : 20_000
   });
 
+  async function refreshDigestArchive(options?: { preserveSelection?: boolean }) {
+    setIsLoadingDigestArchives(true);
+
+    try {
+      const data = await getDailyDigestArchives();
+      setDigestArchives(data.items);
+      setDigestArchivesError(null);
+
+      const nextSelectedDigestId =
+        options?.preserveSelection &&
+        selectedDigestId &&
+        data.items.some((item) => item.id === selectedDigestId)
+          ? selectedDigestId
+          : (data.items[0]?.id ?? null);
+      const shouldReloadCurrentDetail =
+        nextSelectedDigestId !== null &&
+        nextSelectedDigestId === selectedDigestId &&
+        options?.preserveSelection === true;
+
+      setSelectedDigestId(nextSelectedDigestId);
+
+      if (shouldReloadCurrentDetail) {
+        setDigestDetailReloadToken((current) => current + 1);
+      }
+    } catch (error) {
+      setDigestArchivesError(
+        error instanceof Error ? error.message : "读取日报归档列表失败。"
+      );
+    } finally {
+      setIsLoadingDigestArchives(false);
+    }
+  }
+
   useEffect(() => {
     refreshConsoleFromStreamRef.current = () => {
       void loadConsoleData({ refresh: true, background: true });
@@ -516,6 +562,57 @@ export default function App() {
   useEffect(() => {
     void loadConsoleData();
   }, []);
+
+  useEffect(() => {
+    if (activeView !== "digest") {
+      return;
+    }
+
+    void refreshDigestArchive({ preserveSelection: true });
+  }, [activeView]);
+
+  useEffect(() => {
+    if (activeView !== "digest" || !selectedDigestId) {
+      if (!selectedDigestId) {
+        setSelectedDigestDetail(null);
+        setDigestDetailError(null);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setSelectedDigestDetail(null);
+    setDigestDetailError(null);
+    setIsLoadingDigestDetail(true);
+
+    void getDailyDigestArchive(selectedDigestId)
+      .then((data) => {
+        if (cancelled) {
+          return;
+        }
+
+        setSelectedDigestDetail(data);
+        setDigestDetailError(null);
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+
+        setDigestDetailError(
+          error instanceof Error ? error.message : "读取日报归档详情失败。"
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingDigestDetail(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, selectedDigestId, digestDetailReloadToken]);
 
   useEffect(() => {
     if (agentData.length === 0) {
@@ -1189,6 +1286,9 @@ export default function App() {
       : null;
 
   const topbarMeta = viewMeta[activeView];
+  const isDigestView = activeView === "digest";
+  const activeDigestDetail =
+    selectedDigestDetail?.id === selectedDigestId ? selectedDigestDetail : null;
   const topbarEyebrow = topbarMeta.eyebrow;
   const topbarTitle =
     activeView === "agent-detail" && selectedAgent
@@ -1198,44 +1298,84 @@ export default function App() {
     activeView === "agent-detail" && selectedAgent
       ? `当前选中 ${selectedAgent.id}，优先核对期望态、观察态和待处理动作。`
       : topbarMeta.description;
-  const topbarSyncLabel = loadError
-    ? "同步异常"
-    : !isOnline
-      ? "已离线，等待恢复"
-      : consoleRealtimeEnabled && consoleStreamState === "live"
-        ? "实时订阅中"
-        : consoleRealtimeEnabled && consoleStreamState === "connecting"
-          ? "连接实时总线中"
-          : consoleRealtimeEnabled && consoleStreamState === "fallback"
-            ? "实时总线异常，已回退轮询"
-      : autoRefreshPauseReason === "hidden"
-        ? "窗口隐藏，暂停后台同步"
-      : isRefreshing
-      ? "手动同步中"
-      : isAutoRefreshing
-        ? "后台刷新中"
-        : "数据已同步";
-  const topbarSyncTime = lastUpdatedAt
-    ? new Intl.DateTimeFormat("zh-CN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false
-      }).format(new Date(lastUpdatedAt))
-    : "等待首轮同步";
-  const topbarSyncTone = loadError
-    ? "error"
-    : !isOnline
-      ? "amber"
-      : consoleRealtimeEnabled && consoleStreamState === "fallback"
-        ? "amber"
+  const topbarSyncLabel = isDigestView
+    ? isLoadingDigestArchives || isLoadingDigestDetail
+      ? "归档读取中"
+      : digestArchivesError || digestDetailError
+        ? "归档读取异常"
+        : `已归档 ${digestArchives.length} 期`
+    : loadError
+      ? "同步异常"
+      : !isOnline
+        ? "已离线，等待恢复"
         : consoleRealtimeEnabled && consoleStreamState === "live"
-          ? "teal"
-      : autoRefreshPauseReason === "hidden"
+          ? "实时订阅中"
+          : consoleRealtimeEnabled && consoleStreamState === "connecting"
+            ? "连接实时总线中"
+            : consoleRealtimeEnabled && consoleStreamState === "fallback"
+              ? "实时总线异常，已回退轮询"
+        : autoRefreshPauseReason === "hidden"
+          ? "窗口隐藏，暂停后台同步"
+        : isRefreshing
+          ? "手动同步中"
+          : isAutoRefreshing
+            ? "后台刷新中"
+            : "数据已同步";
+  const topbarSyncTime = isDigestView
+    ? activeDigestDetail?.publishedAt
+      ? new Intl.DateTimeFormat("zh-CN", {
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        }).format(new Date(activeDigestDetail.publishedAt))
+      : "等待首期归档"
+    : lastUpdatedAt
+      ? new Intl.DateTimeFormat("zh-CN", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false
+        }).format(new Date(lastUpdatedAt))
+      : "等待首轮同步";
+  const topbarSyncTone = isDigestView
+    ? digestArchivesError || digestDetailError
+      ? "error"
+      : isLoadingDigestArchives || isLoadingDigestDetail
+        ? "busy"
+        : "ready"
+    : loadError
+      ? "error"
+      : !isOnline
         ? "amber"
-      : isRefreshing || isAutoRefreshing
-      ? "busy"
-      : "ready";
+        : consoleRealtimeEnabled && consoleStreamState === "fallback"
+          ? "amber"
+          : consoleRealtimeEnabled && consoleStreamState === "live"
+            ? "teal"
+        : autoRefreshPauseReason === "hidden"
+          ? "amber"
+        : isRefreshing || isAutoRefreshing
+          ? "busy"
+          : "ready";
+  const refreshDisabled = isDigestView
+    ? isLoadingDigestArchives || isLoadingDigestDetail
+    : isLoading || isRefreshing;
+  const refreshLabel = isDigestView
+    ? isLoadingDigestArchives || isLoadingDigestDetail
+      ? "读取中..."
+      : "刷新归档"
+    : isRefreshing
+      ? "同步中..."
+      : "刷新数据";
+  const handleTopbarRefresh = () => {
+    if (isDigestView) {
+      void refreshDigestArchive({ preserveSelection: true });
+      return;
+    }
+
+    void loadConsoleData({ refresh: true });
+  };
 
   const {
     detail: selectedOperationDetail,
@@ -1305,9 +1445,9 @@ export default function App() {
           <span className="sync-copy">最近同步：{topbarSyncTime}</span>
         </div>
       }
-      refreshDisabled={isLoading || isRefreshing}
-      refreshLabel={isRefreshing ? "同步中..." : "刷新数据"}
-      onRefresh={() => void loadConsoleData({ refresh: true })}
+      refreshDisabled={refreshDisabled}
+      refreshLabel={refreshLabel}
+      onRefresh={handleTopbarRefresh}
       onNavigate={setActiveView}
       topbarActions={
         <ConsoleTopbarActions
@@ -1423,6 +1563,13 @@ export default function App() {
         approvalActionNotice={approvalActionNotice}
         approvalBusySessionId={approvalBusySessionId}
         approvalBusyDecision={approvalBusyDecision}
+        digestArchives={digestArchives}
+        isLoadingDigestArchives={isLoadingDigestArchives}
+        digestArchivesError={digestArchivesError}
+        selectedDigestId={selectedDigestId}
+        selectedDigestDetail={activeDigestDetail}
+        isLoadingDigestDetail={isLoadingDigestDetail}
+        digestDetailError={digestDetailError}
         memoryOverview={memoryOverview}
         isLoadingMemoryOverview={isLoadingMemoryOverview}
         memoryOverviewError={memoryOverviewError}
@@ -1567,6 +1714,8 @@ export default function App() {
         onAbortRun={() => void handleAbortRun()}
         onMemorySearchQueryChange={setMemorySearchQuery}
         onSearchMemory={() => void handleMemorySearch()}
+        onSelectDigest={setSelectedDigestId}
+        onRefreshDigests={() => void refreshDigestArchive({ preserveSelection: true })}
         onReviewPromotion={(
           promotionKey: string,
           decision: "approved" | "rejected",
