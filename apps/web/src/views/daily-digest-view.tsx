@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { ToneChip } from "../console-chips";
 import { formatDateTimeLabel } from "../console-helpers";
 import type {
@@ -161,6 +161,14 @@ function getDigestStatusLabel(props: DailyDigestViewProps) {
 }
 
 export function DailyDigestView(props: DailyDigestViewProps) {
+  useEffect(() => {
+    if (props.selectedDigestId || props.digestArchives.length === 0) {
+      return;
+    }
+
+    props.onSelectDigest(props.digestArchives[0]!.id);
+  }, [props.digestArchives, props.onSelectDigest, props.selectedDigestId]);
+
   const activeDigestDetail =
     props.selectedDigestDetail?.id === props.selectedDigestId
       ? props.selectedDigestDetail
@@ -170,89 +178,146 @@ export function DailyDigestView(props: DailyDigestViewProps) {
     [activeDigestDetail?.markdown]
   );
   const digestStatus = getDigestStatusLabel(props);
+  const isImmersiveReading = Boolean(activeDigestDetail);
+
+  const renderArchiveList = (variant: "rail" | "immersive") => (
+    <div
+      className={
+        variant === "immersive" ? "digest-reader-rail-list" : "digest-archive-list"
+      }
+    >
+      {props.digestArchives.map((item) => {
+        const isActive = item.id === props.selectedDigestId;
+
+        return (
+          <button
+            key={`${variant}-${item.id}`}
+            className={`digest-archive-card ${isActive ? "active" : ""} ${
+              variant === "immersive" ? "compact" : ""
+            }`}
+            onClick={() => props.onSelectDigest(item.id)}
+            type="button"
+          >
+            <div className="digest-archive-head">
+              <span className="digest-edition-label">{item.editionLabel}</span>
+              <span className="digest-reading-time">{item.readingTimeMinutes} 分钟</span>
+            </div>
+            <strong>{item.title}</strong>
+            <p>{item.summary}</p>
+            <div className="digest-card-footer">
+              <span>{formatDateTimeLabel(item.publishedAt)}</span>
+              <span>{item.sourceLabels.join(" / ")}</span>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="view-stack">
       <section className="panel-card digest-hero-card">
         <div className="panel-header">
           <div>
-            <p className="eyebrow">Daily Digest Archive</p>
-            <h2 className="digest-hero-title">把每天 8 点的晨读，整理成一份可以翻阅的报纸。</h2>
+            <p className="eyebrow">ARCHIVE READER</p>
+            <h2 className="digest-hero-title">归档</h2>
             <p className="panel-copy">
-              现在先展示 Markdown 归档和期次切换，后续抓取任务接进来后，这里会直接承接每日输出。
+              按日期、期次、来源和主题回翻已经入档的晨报，在同一页完成筛选和阅读。
             </p>
           </div>
           <div className="inline-group">
             <ToneChip tone={digestStatus.tone} label={digestStatus.label} />
-            <ToneChip tone="dark" label="报纸版式" />
+            <ToneChip tone="dark" label="报馆终端" />
           </div>
         </div>
       </section>
 
-      <section className="digest-layout">
-        <aside className="panel-card digest-archive-rail">
-          <div className="panel-header">
-            <div>
-              <p className="panel-title">期次归档</p>
-              <p className="panel-copy">先选一个日期，再进入正文晨读。</p>
+      <section className={`digest-layout ${isImmersiveReading ? "immersive" : ""}`}>
+        {isImmersiveReading ? (
+          <section className="panel-card digest-reader-rail">
+            <div className="panel-header digest-reader-rail-head">
+              <div>
+                <p className="eyebrow">READING MODE</p>
+                <p className="panel-title">沉浸式阅读</p>
+                <p className="panel-copy">正文全宽展示，期次切换收进顶部导览栏。</p>
+              </div>
+              <button
+                className="action-button secondary small"
+                onClick={props.onRefreshDigests}
+                type="button"
+              >
+                刷新归档
+              </button>
             </div>
-            <button
-              className="action-button secondary small"
-              onClick={props.onRefreshDigests}
-              type="button"
-            >
-              刷新归档
-            </button>
-          </div>
 
-          {props.digestArchivesError ? (
-            <div className="composer-banner error">{props.digestArchivesError}</div>
-          ) : null}
+            {props.digestArchivesError ? (
+              <div className="composer-banner error">{props.digestArchivesError}</div>
+            ) : null}
 
-          {props.isLoadingDigestArchives && props.digestArchives.length === 0 ? (
-            <div className="empty-note">正在读取日报归档目录。</div>
-          ) : props.digestArchives.length > 0 ? (
-            <div className="digest-archive-list">
-              {props.digestArchives.map((item) => {
-                const isActive = item.id === props.selectedDigestId;
-
-                return (
-                  <button
-                    key={item.id}
-                    className={`digest-archive-card ${isActive ? "active" : ""}`}
-                    onClick={() => props.onSelectDigest(item.id)}
-                    type="button"
-                  >
-                    <div className="digest-archive-head">
-                      <span className="digest-edition-label">{item.editionLabel}</span>
-                      <span className="digest-reading-time">{item.readingTimeMinutes} 分钟</span>
-                    </div>
-                    <strong>{item.title}</strong>
-                    <p>{item.summary}</p>
-                    <div className="digest-card-footer">
-                      <span>{formatDateTimeLabel(item.publishedAt)}</span>
-                      <span>{item.sourceLabels.join(" / ")}</span>
-                    </div>
-                  </button>
-                );
-              })}
+            {props.isLoadingDigestArchives && props.digestArchives.length === 0 ? (
+              <div className="empty-note">正在读取日报归档目录。</div>
+            ) : props.digestArchives.length > 0 ? (
+              renderArchiveList("immersive")
+            ) : (
+              <div className="empty-note">
+                当前还没有归档日报，后续每天 8 点的抓取结果会落在这里。
+              </div>
+            )}
+          </section>
+        ) : (
+          <aside className="panel-card digest-archive-rail">
+            <div className="panel-header">
+              <div>
+                <p className="eyebrow">ARCHIVE RAIL</p>
+                <p className="panel-title">期次归档</p>
+                <p className="panel-copy">先选一个日期，再进入正文晨读。</p>
+              </div>
+              <button
+                className="action-button secondary small"
+                onClick={props.onRefreshDigests}
+                type="button"
+              >
+                刷新归档
+              </button>
             </div>
-          ) : (
-            <div className="empty-note">当前还没有归档日报，后续每天 8 点的抓取结果会落在这里。</div>
-          )}
-        </aside>
 
-        <article className="panel-card newspaper-shell">
+            {props.digestArchivesError ? (
+              <div className="composer-banner error">{props.digestArchivesError}</div>
+            ) : null}
+
+            {props.isLoadingDigestArchives && props.digestArchives.length === 0 ? (
+              <div className="empty-note">正在读取日报归档目录。</div>
+            ) : props.digestArchives.length > 0 ? (
+              renderArchiveList("rail")
+            ) : (
+              <div className="empty-note">
+                当前还没有归档日报，后续每天 8 点的抓取结果会落在这里。
+              </div>
+            )}
+          </aside>
+        )}
+
+        <article
+          className={`panel-card newspaper-shell ${isImmersiveReading ? "is-immersive" : ""}`}
+          data-digest-style="cyber-gazette"
+        >
           {props.digestDetailError ? (
             <div className="composer-banner error">{props.digestDetailError}</div>
           ) : null}
 
-          {props.isLoadingDigestDetail && !props.selectedDigestDetail ? (
+          {props.isLoadingDigestDetail && !activeDigestDetail ? (
             <div className="empty-note">正在铺开今天的报纸版面。</div>
           ) : activeDigestDetail ? (
             <>
               <header className="newspaper-header">
-                <div className="newspaper-nameplate">OpenClaw Morning Post</div>
+                <div className="newspaper-masthead">
+                  <div className="newspaper-nameplate">OpenClaw Morning Post</div>
+                  <div className="newspaper-ledger">
+                    <span>Linux.do 晨读汇编</span>
+                    <span>08:00 自动归档</span>
+                    <span>长期可翻阅</span>
+                  </div>
+                </div>
                 <div className="newspaper-date-row">
                   <span>{activeDigestDetail.dateline}</span>
                   <span>{activeDigestDetail.editionLabel}</span>

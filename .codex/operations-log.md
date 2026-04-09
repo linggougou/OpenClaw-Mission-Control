@@ -965,3 +965,140 @@
 
 - 检查了 `apps/server/src/daily-digest-archive.ts`、`apps/server/src/routes/daily-digest-routes.ts`、`scripts/import-daily-digest.mjs`、两份规格说明与当前 cron 配置。
 - 结论：现有桥接与归档能力已完整覆盖需求，本轮只是把架构边界和运行证据收口，没有新造第二套同步导入系统。
+
+## 2026-04-09 18:03:45 +0800
+
+### 任务
+
+- 继续执行 “myOpenclaw 收敛为个人日报与知识中枢” 前端重构。
+- 修复当前阅读主路径 E2E 失败，并进一步清理首页与壳层中的旧控制台语义。
+- 在不回退既有代码的前提下，把主体验证推进到可交付状态。
+
+### 编码前检查 - myOpenclaw 阅读中枢收敛
+
+- 已查阅上下文摘要文件：`.codex/context-summary-myopenclaw-scope-convergence.md`
+- 将使用以下可复用组件：
+  - `apps/web/src/App.tsx`：归档列表/详情读取、顶栏状态、主视图切换
+  - `apps/web/src/views/today-reading-view.tsx`：今日阅读首页骨架
+  - `apps/web/src/views/daily-digest-view.tsx`：归档正文与 markdown 渲染
+  - `apps/web/src/console-shell.tsx`：主导航与侧栏摘要
+  - `apps/web/e2e/console.spec.ts`：阅读主路径 smoke 测试
+- 将遵循命名约定：英文标识符 + 中文界面文案/日志说明。
+- 将遵循代码风格：保持 React 顶层状态汇聚 + 子视图分发，不新增全局状态管理。
+- 确认不重复造轮子，证明：已检查 `App.tsx`、`today-reading-view.tsx`、`daily-digest-view.tsx`、`console-shell.tsx`、`console-stage-view.tsx` 和当前 E2E，用现有日报流即可完成修复与收敛，无需另建新页面框架。
+
+### 已执行步骤
+
+1. 读取并确认现场验证状态：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+2. 复核关键实现与规格文档：
+   - `docs/superpowers/specs/2026-04-09-myopenclaw-scope-convergence-design.md`
+   - `docs/superpowers/plans/2026-04-09-myopenclaw-scope-convergence.md`
+   - `apps/web/src/App.tsx`
+   - `apps/web/src/views/today-reading-view.tsx`
+   - `apps/web/src/views/daily-digest-view.tsx`
+   - `apps/web/src/console-shell.tsx`
+   - `apps/web/src/console-topbar-actions.tsx`
+   - `apps/web/src/views/console-stage-view.tsx`
+   - `apps/web/e2e/console.spec.ts`
+3. 修复阅读主路径不稳定点：
+   - 减少今日页重复文案，避免 `今日头版` / `查看归档` 选择器二义性
+   - 将归档页正文加载态判断改为基于 `activeDigestDetail`
+   - 把首屏 bootstrapping 与错误横幅文案改成阅读中枢语义
+4. 继续收敛主路径层级：
+   - 将 `接入与系统` 从 today/archive/search 顶栏主按钮降级为弱化按钮
+   - 调整左上角品牌角标与品牌眉题，去掉明显控制台心智
+   - 将 `console-stage-view.tsx` 的默认兜底页改为 `TodayReadingView`，避免异常分支回退到旧 `CommandDeckView`
+5. 并行做只读审查，识别仍需后续独立任务处理的旧控制台残留：
+   - `console-stage-view.tsx`
+   - `App.tsx`
+   - `command-deck-view.tsx`
+6. 完成最终本地验证：
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm --filter @openclaw-mission-control/server exec tsx --test test/daily-digest-routes.test.ts test/build-server.test.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - myOpenclaw 阅读中枢收敛
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/App.tsx`：继续作为日报归档与顶栏状态的唯一汇聚层
+- `apps/web/src/views/today-reading-view.tsx`：继续承担首页今日阅读入口
+- `apps/web/src/views/daily-digest-view.tsx`：继续承担归档 rail + 报纸正文阅读
+- `apps/web/src/console-shell.tsx`：继续承担主壳层与主导航
+- `apps/web/e2e/console.spec.ts`：继续承担阅读中枢主路径 smoke 验证
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：继续保持英文标识符 + 中文界面/文档说明
+- 代码风格：沿用顶层状态驱动子视图，不额外引入新 store
+- 文件组织：规格、计划、上下文摘要、操作日志和验证报告均写回项目内既有位置
+
+#### 3. 对比了以下相似实现
+
+- 相比旧 `today` 页面内重复的“今日头版”标签，本轮收口为“今日头版 + 头版导读 + 晨报主栏”的分层命名
+- 相比旧归档页基于 `selectedDigestDetail` 的空态判断，本轮改成基于 `activeDigestDetail`，避免切换时误报“未选择归档”
+- 相比旧顶栏把 `接入与系统` 作为主按钮，本轮改成弱化入口，把主 CTA 还给 `今日 / 归档 / 检索`
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `App.tsx`、`console-shell.tsx`、`console-topbar-actions.tsx`、`today-reading-view.tsx`、`daily-digest-view.tsx` 和现有 E2E 测试。
+- 结论：这轮只是在既有日报流和页面骨架上做职责收敛与语义重写，没有新增第二套阅读页框架或额外的状态管理层。
+
+## 2026-04-09 22:47:04 +0800
+
+### 任务
+
+- 将日报详情阅读态改成更适合报纸 UI 的沉浸式全屏展示。
+- 继续推进“正式视图模型只保留今日 / 归档 / 检索 / 接入与系统”的结构收敛。
+- 保持归档切换能力，同时避免旧控制台路由重新穿透到主用户路径。
+
+### 已执行步骤
+
+1. 复核当前归档页实现与样式：
+   - `apps/web/src/views/daily-digest-view.tsx`
+   - `apps/web/src/styles.css`
+   - `apps/web/e2e/console.spec.ts`
+2. 新增正式产品视图类型：
+   - 在 `apps/web/src/console-types.ts` 中新增 `ProductViewKey`
+   - 在 `apps/web/src/console-constants.ts` 中将 `viewMeta` 与 `navItems` 收敛到四个正式视图
+3. 把 UI 主壳层改为只消费正式视图：
+   - `console-shell.tsx`
+   - `console-topbar-actions.tsx`
+   - `views/console-stage-view.tsx`
+4. 在 `App.tsx` 中增加视图归一化：
+   - 任意遗留视图统一回落到 `today` 或 `system`
+   - 顶栏、壳层、舞台分发、自动刷新与 digest 读取逻辑全部按正式视图执行
+5. 将归档详情页改成两段式阅读模式：
+   - 未选中日报时：保留左侧 `期次归档` rail
+   - 选中日报后：切换为“沉浸式阅读”模式，期次切换收进顶部横向导览栏，正文占据主视野
+6. 同步回归测试：
+   - 把归档 smoke 改为验证 `沉浸式阅读`、`.digest-layout.immersive` 与 `.digest-reader-rail-list`
+   - 收紧 `归档` 相关 heading 断言，避免新旧层级标题导致严格模式冲突
+
+### 编码后声明 - 阅读态沉浸式全屏展示
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/views/daily-digest-view.tsx`：继续作为唯一归档阅读页，只扩展阅读态布局
+- `apps/web/src/styles.css`：继续作为前端主样式入口，没有新增第二套样式系统
+- `apps/web/e2e/console.spec.ts`：继续作为阅读主路径 smoke 测试基线
+- `apps/web/src/App.tsx`：继续作为正式视图归一化与阅读主路径状态汇聚层
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：代码仍保持英文标识符，界面、日志与测试说明保持简体中文
+- 代码风格：继续复用现有单页应用骨架和样式体系，不另起页面或新 store
+- 文件组织：所有上下文、操作与验证说明继续写回项目内 `.codex/`
+
+#### 3. 对比了以下相似实现
+
+- 相比旧归档页“左 rail + 右正文”的常驻双栏模式，本轮在已选中详情时切换为“顶部导览 + 全宽正文”的沉浸式阅读态
+- 相比旧 UI 仍允许 legacy view 直接进入舞台分发，本轮通过 `ProductViewKey + normalizeProductView()` 将主产品视图正式收敛为四个
+- 相比旧 archive smoke 只验证侧栏存在，本轮开始验证沉浸式阅读态已经生效
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `daily-digest-view.tsx`、`styles.css`、`console-stage-view.tsx`、`console-topbar-actions.tsx` 和既有 E2E。
+- 结论：本轮是在现有归档阅读页内部完成阅读态切换，没有再新增第二个“全屏阅读页”或平行路由。

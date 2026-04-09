@@ -32,6 +32,7 @@ import { useSettingsWorkflow } from "./hooks/use-settings-workflow";
 import type {
   DailyDigestArchiveDetail,
   DailyDigestArchiveListItem,
+  ProductViewKey,
   QueueTaskDetail,
   TeamFocus,
   TeamTaskDetail,
@@ -229,6 +230,22 @@ function taskSelectionMatchesLane(
   );
 }
 
+function normalizeProductView(view: ViewKey): ProductViewKey {
+  switch (view) {
+    case "today":
+    case "archive":
+    case "search":
+    case "system":
+      return view;
+    case "audit":
+    case "settings":
+    case "docs-memory":
+      return "system";
+    default:
+      return "today";
+  }
+}
+
 type AuditDirectActionType = "validate" | "apply" | "restart";
 type AuditDirectActionState = {
   action: AuditDirectActionType | null;
@@ -239,7 +256,8 @@ type AuditDirectActionState = {
 };
 
 export default function App() {
-  const [activeView, setActiveView] = useState<ViewKey>("command-deck");
+  const [activeView, setActiveView] = useState<ViewKey>("today");
+  const currentView = normalizeProductView(activeView);
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [selectedTeamLaneId, setSelectedTeamLaneId] = useState<string>("");
@@ -299,11 +317,7 @@ export default function App() {
       nextStep: null
     });
   const refreshConsoleFromStreamRef = useRef<(() => void) | null>(null);
-  const consoleRealtimeEnabled =
-    activeView === "command-deck" ||
-    activeView === "queue" ||
-    activeView === "agents" ||
-    activeView === "team";
+  const consoleRealtimeEnabled = currentView === "system";
   const {
     statusFilter,
     setStatusFilter,
@@ -402,7 +416,7 @@ export default function App() {
     refreshDocsMemory,
     resetAgentMemoryContext
   } = useMemoryConsole({
-    activeView
+    activeView: currentView
   });
 
   const { streamState: consoleStreamState } = useConsoleStream({
@@ -416,7 +430,7 @@ export default function App() {
     await Promise.all([
       loadAuditTimeline({ silent: true }),
       loadOperationFeed({ silent: true }),
-      ...(activeView === "team"
+      ...(currentView === "system" && activeView === "team"
         ? [
             getTeamWorkflow()
               .then((data) => {
@@ -506,18 +520,8 @@ export default function App() {
   } = useConsoleBootstrap({
     selectedAgentId,
     onRefreshSidecars: refreshConsoleSidecars,
-    autoRefreshEnabled:
-      (activeView === "command-deck" ||
-        activeView === "queue" ||
-        activeView === "agents" ||
-        activeView === "team") &&
-      consoleStreamState !== "live",
-    autoRefreshIntervalMs:
-      activeView === "command-deck" ||
-      activeView === "queue" ||
-      activeView === "team"
-        ? 10_000
-        : 20_000
+    autoRefreshEnabled: currentView === "system" && consoleStreamState !== "live",
+    autoRefreshIntervalMs: currentView === "system" ? 10_000 : 20_000
   });
 
   async function refreshDigestArchive(options?: { preserveSelection?: boolean }) {
@@ -564,15 +568,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeView !== "digest") {
+    if (currentView !== "today" && currentView !== "archive") {
       return;
     }
 
     void refreshDigestArchive({ preserveSelection: true });
-  }, [activeView]);
+  }, [currentView]);
 
   useEffect(() => {
-    if (activeView !== "digest" || !selectedDigestId) {
+    if ((currentView !== "today" && currentView !== "archive") || !selectedDigestId) {
       if (!selectedDigestId) {
         setSelectedDigestDetail(null);
         setDigestDetailError(null);
@@ -612,7 +616,15 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeView, selectedDigestId, digestDetailReloadToken]);
+  }, [currentView, selectedDigestId, digestDetailReloadToken]);
+
+  useEffect(() => {
+    if (selectedDigestId || digestArchives.length === 0) {
+      return;
+    }
+
+    setSelectedDigestId(digestArchives[0]?.id ?? null);
+  }, [digestArchives, selectedDigestId]);
 
   useEffect(() => {
     if (agentData.length === 0) {
@@ -670,7 +682,7 @@ export default function App() {
   }, [agentData, selectedAgentId, selectedTeamLaneId]);
 
   useEffect(() => {
-    if (activeView !== "team" && activeView !== "queue") {
+    if (currentView !== "system" || (activeView !== "team" && activeView !== "queue")) {
       return;
     }
 
@@ -704,10 +716,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeView, selectedTeamLaneId, agentData.length, sessionData.length]);
+  }, [activeView, currentView, selectedTeamLaneId, agentData.length, sessionData.length]);
 
   useEffect(() => {
-    if (activeView !== "team") {
+    if (currentView !== "system" || activeView !== "team") {
       return;
     }
 
@@ -767,10 +779,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeView]);
+  }, [activeView, currentView]);
 
   useEffect(() => {
-    if (activeView !== "team" || !selectedTeamLaneId) {
+    if (currentView !== "system" || activeView !== "team" || !selectedTeamLaneId) {
       if (!selectedTeamLaneId) {
         setSelectedTeamLaneDetail(null);
         setTeamLaneDetailError(null);
@@ -809,10 +821,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeView, selectedTeamLaneId]);
+  }, [activeView, currentView, selectedTeamLaneId]);
 
   useEffect(() => {
-    if (activeView !== "team" || !selectedTeamLaneDetail) {
+    if (currentView !== "system" || activeView !== "team" || !selectedTeamLaneDetail) {
       return;
     }
 
@@ -837,10 +849,11 @@ export default function App() {
       agentId: selectedTeamLaneDetail.agentId,
       source: "lane"
     });
-  }, [activeView, selectedTeamLaneDetail, selectedTeamTask]);
+  }, [activeView, currentView, selectedTeamLaneDetail, selectedTeamTask]);
 
   useEffect(() => {
     if (
+      currentView !== "system" ||
       activeView !== "team" ||
       !selectedTeamTask ||
       (selectedTeamLaneId && selectedTeamTask.agentId !== selectedTeamLaneId)
@@ -890,7 +903,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeView, selectedTeamTask, selectedTeamLaneId, teamWorkflow?.generatedAt]);
+  }, [activeView, currentView, selectedTeamTask, selectedTeamLaneId, teamWorkflow?.generatedAt]);
 
   useEffect(() => {
     setTeamTaskTransitionNotice(null);
@@ -1285,19 +1298,13 @@ export default function App() {
       ? agentRecallDetail
       : null;
 
-  const topbarMeta = viewMeta[activeView];
-  const isDigestView = activeView === "digest";
+  const topbarMeta = viewMeta[currentView];
+  const isDigestView = currentView === "today" || currentView === "archive";
   const activeDigestDetail =
     selectedDigestDetail?.id === selectedDigestId ? selectedDigestDetail : null;
   const topbarEyebrow = topbarMeta.eyebrow;
-  const topbarTitle =
-    activeView === "agent-detail" && selectedAgent
-      ? `${selectedAgent.name} · ${topbarMeta.title}`
-      : topbarMeta.title;
-  const topbarDescription =
-    activeView === "agent-detail" && selectedAgent
-      ? `当前选中 ${selectedAgent.id}，优先核对期望态、观察态和待处理动作。`
-      : topbarMeta.description;
+  const topbarTitle = topbarMeta.title;
+  const topbarDescription = topbarMeta.description;
   const topbarSyncLabel = isDigestView
     ? isLoadingDigestArchives || isLoadingDigestDetail
       ? "归档读取中"
@@ -1377,6 +1384,14 @@ export default function App() {
     void loadConsoleData({ refresh: true });
   };
 
+  const handleOpenArchive = () => {
+    if (!selectedDigestId && digestArchives[0]) {
+      setSelectedDigestId(digestArchives[0].id);
+    }
+
+    setActiveView("archive");
+  };
+
   const {
     detail: selectedOperationDetail,
     streamState: selectedOperationStreamState,
@@ -1414,7 +1429,7 @@ export default function App() {
     <section className="panel-card notice-card error">
       <div className="panel-header">
         <div>
-          <p className="panel-title">控制台数据同步失败</p>
+          <p className="panel-title">阅读中枢数据同步失败</p>
           <p className="panel-copy">
             {loadError} 当前不会回退到示例数据，只展示真实读取失败后的状态。
           </p>
@@ -1432,10 +1447,10 @@ export default function App() {
 
   return (
     <ConsoleShell
-      activeView={activeView}
-      incidentCount={incidentQueue.length}
-      releaseCount={releaseQueue.length}
-      healthyCount={healthyCount}
+      activeView={currentView}
+      readingFocusCount={activeDigestDetail?.keyTopics.length ?? 0}
+      archiveCount={digestArchives.length}
+      searchSignalCount={memoryOverview?.counts.recalls ?? healthyCount}
       topbarEyebrow={topbarEyebrow}
       topbarTitle={topbarTitle}
       topbarDescription={topbarDescription}
@@ -1451,118 +1466,19 @@ export default function App() {
       onNavigate={setActiveView}
       topbarActions={
         <ConsoleTopbarActions
-          activeView={activeView}
-          selectedAgent={selectedAgent}
+          activeView={currentView}
           setActiveView={setActiveView}
           setMemorySearchQuery={setMemorySearchQuery}
           onSearchMemoryReset={() => void handleMemorySearch("")}
           onRefreshDocsMemory={() => void refreshDocsMemory()}
-          onOpenAgentSession={openAgentSession}
-          onOpenAudit={openAuditView}
-          onOpenAgentDetail={openAgentDetail}
+          onOpenArchive={handleOpenArchive}
         />
       }
       errorBanner={errorBanner}
     >
       <ConsoleStageView
-        activeView={activeView}
+        activeView={currentView}
         isBootstrapping={isBootstrapping}
-        agents={agents}
-        sessions={sessions}
-        systemSignals={systemSignals}
-        incidentQueue={incidentQueue}
-        watchList={watchList}
-        releaseQueue={releaseQueue}
-        teamWorkflow={teamWorkflow}
-        isLoadingTeamWorkflow={isLoadingTeamWorkflow}
-        teamWorkflowError={teamWorkflowError}
-        latestTeamSmokeResult={latestTeamSmokeResult}
-        isLoadingLatestTeamSmokeResult={isLoadingLatestTeamSmokeResult}
-        latestTeamSmokeResultError={latestTeamSmokeResultError}
-        recentTeamSmokeReports={recentTeamSmokeReports}
-        isLoadingRecentTeamSmokeReports={isLoadingRecentTeamSmokeReports}
-        recentTeamSmokeReportsError={recentTeamSmokeReportsError}
-        selectedTeamLaneDetail={selectedTeamLaneDetail}
-        isLoadingTeamLaneDetail={isLoadingTeamLaneDetail}
-        teamLaneDetailError={teamLaneDetailError}
-        selectedTeamTask={selectedTeamTask}
-        selectedTeamTaskDetail={selectedTeamTaskDetail}
-        isLoadingTeamTaskDetail={isLoadingTeamTaskDetail}
-        teamTaskDetailError={teamTaskDetailError}
-        isTransitioningTeamTask={isTransitioningTeamTask}
-        queueTaskTransitionTaskId={teamTaskTransitionTaskId}
-        teamTaskTransitionTargetState={teamTaskTransitionTargetState}
-        teamTaskTransitionNotice={teamTaskTransitionNotice}
-        teamTaskTransitionError={teamTaskTransitionError}
-        previewAuditEvents={previewAuditEvents}
-        healthyCount={healthyCount}
-        attentionCount={attentionCount}
-        isAutoRefreshing={isAutoRefreshing}
-        lastUpdatedAt={lastUpdatedAt}
-        firstSession={firstSession}
-        firstIncident={firstIncident}
-        firstAttentionAgent={firstAttentionAgent}
-        queuePendingCount={queuePendingCount}
-        approvalBlockedSessions={approvalBlockedSessions}
-        approvalBlockedAgents={approvalBlockedAgents}
-        releaseCandidates={releaseCandidates}
-        selectedTeamLaneId={selectedTeamLaneId}
-        selectedTeamFocus={selectedTeamFocus}
-        selectedAgent={selectedAgent}
-        selectedAgentId={selectedAgentId}
-        statusFilter={statusFilter}
-        selectedAgentChangeState={selectedAgentChangeState}
-        selectedAgentMemory={selectedAgentMemory}
-        selectedAgentRecall={selectedAgentRecall}
-        selectedRecallId={selectedRecallId}
-        latestOperationId={latestOperationId}
-        latestOperationDetail={latestOperationDetail}
-        latestOperationStreamState={latestOperationStreamState}
-        latestOperationError={latestOperationError}
-        latestRestartVerification={latestRestartVerification}
-        restartStrategy={restartStrategy}
-        restartActionError={restartActionError}
-        restartActionNotice={restartActionNotice}
-        isRestartingAgent={isRestartingAgent}
-        isVerifyingRestart={isVerifyingRestart}
-        isLoadingAgentMemory={isLoadingAgentMemory}
-        agentMemoryError={agentMemoryError}
-        isLoadingAgentRecall={isLoadingAgentRecall}
-        agentRecallError={agentRecallError}
-        isLoadingAgentChangeState={isLoadingAgentChangeState}
-        selectedAgentRevisionId={selectedAgentRevisionId}
-        selectedAgentRevisionCompareMode={selectedAgentRevisionCompareMode}
-        selectedAgentRevisionDetail={selectedAgentRevisionDetail}
-        selectedAgentLiveRevisionDetail={selectedAgentLiveRevisionDetail}
-        isLoadingAgentRevisionDetail={isLoadingAgentRevisionDetail}
-        agentRevisionError={agentRevisionError}
-        agentDraftError={agentDraftError}
-        agentDraftNotice={agentDraftNotice}
-        agentDraftModel={agentDraftModel}
-        agentDraftWorkspace={agentDraftWorkspace}
-        isSavingAgentDraft={isSavingAgentDraft}
-        isValidatingAgentDraft={isValidatingAgentDraft}
-        isDiffingAgentDraft={isDiffingAgentDraft}
-        isApplyingAgentDraft={isApplyingAgentDraft}
-        isRollingBackAgentDraft={isRollingBackAgentDraft}
-        agentValidateResult={agentValidateResult}
-        agentDiffResult={agentDiffResult}
-        selectedSession={selectedSession}
-        currentPendingRun={currentPendingRun}
-        activeLiveOutput={activeLiveOutput}
-        sessionStreamState={sessionStreamState}
-        isCreatingSession={isCreatingSession}
-        isSubmittingMessage={isSubmittingMessage}
-        isAbortingRun={isAbortingRun}
-        composerError={composerError}
-        composerNotice={composerNotice}
-        composerMessage={composerMessage}
-        approvalScopeDraft={approvalScopeDraft}
-        approvalNoteDraft={approvalNoteDraft}
-        approvalActionError={approvalActionError}
-        approvalActionNotice={approvalActionNotice}
-        approvalBusySessionId={approvalBusySessionId}
-        approvalBusyDecision={approvalBusyDecision}
         digestArchives={digestArchives}
         isLoadingDigestArchives={isLoadingDigestArchives}
         digestArchivesError={digestArchivesError}
@@ -1571,214 +1487,21 @@ export default function App() {
         isLoadingDigestDetail={isLoadingDigestDetail}
         digestDetailError={digestDetailError}
         memoryOverview={memoryOverview}
-        isLoadingMemoryOverview={isLoadingMemoryOverview}
-        memoryOverviewError={memoryOverviewError}
         memoryHealth={memoryHealth}
-        isLoadingMemoryHealth={isLoadingMemoryHealth}
-        memoryHealthError={memoryHealthError}
-        pendingPromotions={pendingPromotions}
-        isLoadingPendingPromotions={isLoadingPendingPromotions}
-        pendingPromotionsError={pendingPromotionsError}
-        reviewedPromotions={reviewedPromotions}
-        isLoadingReviewedPromotions={isLoadingReviewedPromotions}
-        reviewedPromotionsError={reviewedPromotionsError}
-        selectedPromotionKey={selectedPromotionKey}
-        selectedPromotionDetail={selectedPromotionDetail}
-        isLoadingPromotionDetail={isLoadingPromotionDetail}
-        promotionDetailError={promotionDetailError}
-        promotionReviewError={promotionReviewError}
-        promotionReviewNotice={promotionReviewNotice}
-        promotionReviewBusyKey={promotionReviewBusyKey}
         memorySearchData={memorySearchData}
         memorySearchQuery={memorySearchQuery}
         isSearchingMemory={isSearchingMemory}
         memorySearchError={memorySearchError}
-        auditEvents={auditEvents}
-        auditPagination={auditPagination}
-        auditKindFilter={auditKindFilter}
-        auditResultFilter={auditResultFilter}
-        auditTargetQuery={auditTargetQuery}
-        logAgentFilter={logAgentFilter}
-        operationEvents={operationEvents}
-        operationPagination={operationPagination}
-        operationTypeFilter={operationTypeFilter}
-        operationStatusFilter={operationStatusFilter}
-        operationQuery={operationQuery}
-        selectedAuditEventKey={selectedAuditEventKey}
-        selectedOperationId={selectedOperationId}
-        selectedOperationDetail={selectedOperationDetail}
-        selectedOperationStreamState={selectedOperationStreamState}
-        selectedRevisionDetail={selectedRevisionDetail}
-        isLoadingAuditPage={isLoadingAuditPage}
-        isLoadingOperationPage={isLoadingOperationPage}
-        isLoadingOperationDetail={isLoadingOperationDetail}
-        isLoadingSelectedRevision={isLoadingSelectedRevision}
-        operationDetailError={operationDetailError}
-        selectedRevisionError={selectedRevisionError}
-        auditDirectActionState={auditDirectActionState}
-        operatorProfile={operatorProfile}
-        operatorProfileError={operatorProfileError}
-        operatorProfileNotice={operatorProfileNotice}
-        operatorNameInput={operatorNameInput}
-        isSavingOperatorProfile={isSavingOperatorProfile}
-        restartTypeInput={restartTypeInput}
-        restartServiceInput={restartServiceInput}
-        restartCommandInput={restartCommandInput}
-        restartTimeoutInput={restartTimeoutInput}
-        isSavingRestartStrategy={isSavingRestartStrategy}
-        restartStrategyError={restartStrategyError}
-        restartStrategyNotice={restartStrategyNotice}
-        approvalTemplates={approvalTemplates}
-        approvalHistory={approvalHistory}
-        approvalRules={approvalRules}
-        archivedApprovalRules={archivedApprovalRules}
-        isSavingApprovalSettings={isSavingApprovalSettings}
-        approvalSettingsError={approvalSettingsError}
-        approvalSettingsNotice={approvalSettingsNotice}
-        cliPathSettings={cliPathSettings}
-        cliPathInput={cliPathInput}
-        isSavingCliPathSettings={isSavingCliPathSettings}
-        cliPathSettingsError={cliPathSettingsError}
-        cliPathSettingsNotice={cliPathSettingsNotice}
-        settingGroups={settingGroups}
-        onOpenQueue={() => setActiveView("queue")}
-        onOpenAgents={() => setActiveView("agents")}
-        onOpenTarget={openTarget}
-        onOpenAudit={openAuditView}
-        onOpenAgentDetail={openAgentDetail}
-        onOpenTeamLane={(agentId: string) => {
-          setSelectedTeamLaneId(agentId);
-          setActiveView("team");
-        }}
-        onOpenTeamTask={(task) => {
-          setSelectedTeamLaneId(task.agentId);
-          setSelectedTeamTask({
-            taskId: task.taskId,
-            taskPath: task.taskPath,
-            taskTitle: task.taskTitle,
-            agentId: task.agentId,
-            source: "lane"
-          });
-          setActiveView("team");
-        }}
-        onOpenSettings={() => setActiveView("settings")}
-        onResolveSessionApproval={(
-          session: (typeof sessions)[number],
-          decision: "approved" | "rejected",
-          overrides?: { scope?: string; note?: string }
-        ) =>
-          void handleResolveSessionApproval(session, decision, overrides)
-        }
-        onStatusFilterChange={setStatusFilter}
-        onOpenAgentSession={openAgentSession}
-        onTransitionQueueTaskState={(
-          task: {
-            taskId: string;
-            taskPath: string;
-            taskTitle: string;
-            agentId: string;
-          },
-          state: QueueTaskState,
-          note?: string
-        ) => transitionQueueTaskState(task, state, note)}
-        onSelectTeamTask={setSelectedTeamTask}
-        onTransitionTeamTaskState={(state: QueueTaskState, note?: string) =>
-          void handleTransitionTeamTaskState(state, note)
-        }
-        onSelectTeamLane={setSelectedTeamLaneId}
-        onSelectTeamFocus={setSelectedTeamFocus}
-        onSelectRecall={setSelectedRecallId}
-        onRollbackAgent={(targetRevisionId?: string) =>
-          void handleRollbackAgent(targetRevisionId)
-        }
-        onSelectRevision={setSelectedAgentRevisionId}
-        onRevisionCompareModeChange={setSelectedAgentRevisionCompareMode}
-        onAgentDraftModelChange={setAgentDraftModel}
-        onAgentDraftWorkspaceChange={setAgentDraftWorkspace}
-        onSaveAgentDraft={() => void handleSaveAgentDraft()}
-        onValidateAgentDraft={() => void handleValidateAgentDraft()}
-        onDiffAgentDraft={() => void handleDiffAgentDraft()}
-        onApplyAgentDraft={() => void handleApplyAgentDraft()}
-        onRestartAgent={(mode: "auto" | "manual") => void handleRestartAgent(mode)}
-        onVerifyRestart={() => void handleVerifyRestart()}
-        onSelectSession={(session: (typeof sessions)[number]) => {
-          setSelectedSessionId(session.id);
-          setSelectedAgentId(session.agentId);
-        }}
-        onRefreshSessions={() => void loadConsoleData({ refresh: true })}
-        onStartNewSession={() => void handleStartNewSession()}
-        onApprovalScopeChange={setApprovalScopeDraft}
-        onApprovalNoteChange={setApprovalNoteDraft}
-        onComposerMessageChange={setComposerMessage}
-        onSendMessage={() => void handleSendMessage()}
-        onAbortRun={() => void handleAbortRun()}
+        onOpenArchive={handleOpenArchive}
         onMemorySearchQueryChange={setMemorySearchQuery}
-        onSearchMemory={() => void handleMemorySearch()}
+        onSearchMemory={(query?: string) => void handleMemorySearch(query)}
         onSelectDigest={setSelectedDigestId}
         onRefreshDigests={() => void refreshDigestArchive({ preserveSelection: true })}
-        onReviewPromotion={(
-          promotionKey: string,
-          decision: "approved" | "rejected",
-          comment?: string
-        ) =>
-          void reviewPromotion({
-            promotionKey,
-            decision,
-            ...(comment?.trim() ? { comment: comment.trim() } : {})
-          }).catch(() => {
-            // Error state is handled inside the memory console hook.
-          })
-        }
-        onSelectPromotion={setSelectedPromotionKey}
+        onRefreshDocsMemory={() => void refreshDocsMemory()}
         onResetSearch={() => {
           setMemorySearchQuery("");
           void handleMemorySearch("");
         }}
-        onOpenMemoryActionTarget={openMemoryActionTarget}
-        onAddApprovalTemplate={handleAddApprovalTemplate}
-        onChangeApprovalTemplate={handleChangeApprovalTemplate}
-        onRemoveApprovalTemplate={handleRemoveApprovalTemplate}
-        onAddApprovalRule={handleAddApprovalRule}
-        onChangeApprovalRule={handleChangeApprovalRule}
-        onRemoveApprovalRule={handleRemoveApprovalRule}
-        onArchiveApprovalRule={handleArchiveApprovalRule}
-        onRestoreApprovalRule={handleRestoreApprovalRule}
-        onDemoteApprovalRuleToGeneral={handleDemoteApprovalRuleToGeneral}
-        onDeleteArchivedApprovalRule={handleDeleteArchivedApprovalRule}
-        onAdoptApprovalRuleSuggestion={handleAdoptApprovalRuleSuggestion}
-        onSaveApprovalSettings={() => void handleSaveApprovalSettings()}
-        onCliPathChange={setCliPathInput}
-        onSaveCliPathSettings={() => void handleSaveCliPathSettings()}
-        onLogAgentFilterChange={setLogAgentFilter}
-        onClearFilters={handleClearAuditFilters}
-        onAuditKindFilterChange={setAuditKindFilter}
-        onAuditResultFilterChange={setAuditResultFilter}
-        onAuditTargetQueryChange={setAuditTargetQuery}
-        onPrevAuditPage={goPrevAuditPage}
-        onNextAuditPage={() => goNextAuditPage(auditPagination)}
-        onSelectAuditEvent={handleSelectAuditEvent}
-        onOperationTypeFilterChange={setOperationTypeFilter}
-        onOperationStatusFilterChange={setOperationStatusFilter}
-        onOperationQueryChange={setOperationQuery}
-        onPrevOperationPage={goPrevOperationPage}
-        onNextOperationPage={() => goNextOperationPage(operationPagination)}
-        onSelectOperation={handleSelectOperation}
-        onFocusAgentRecords={setLogAgentFilter}
-        onFocusLinkedEvent={setSelectedAuditEventKey}
-        onRetryValidateAgent={(agentId: string) =>
-          void runAuditDirectAction("validate", agentId)
-        }
-        onRetryApplyAgent={(agentId: string) => void runAuditDirectAction("apply", agentId)}
-        onRetryRestartAgent={(agentId: string) =>
-          void runAuditDirectAction("restart", agentId)
-        }
-        onOperatorNameChange={setOperatorNameInput}
-        onSaveOperatorProfile={() => void handleSaveOperatorProfile()}
-        onRestartTypeChange={setRestartTypeInput}
-        onRestartServiceChange={setRestartServiceInput}
-        onRestartCommandChange={setRestartCommandInput}
-        onRestartTimeoutChange={setRestartTimeoutInput}
-        onSaveRestartStrategy={() => void handleSaveRestartStrategy()}
       />
     </ConsoleShell>
   );

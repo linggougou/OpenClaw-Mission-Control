@@ -56,17 +56,47 @@ export function CommandDeckView({
 
   return (
     <div className="view-stack">
-      <section className="panel-card emphasis-card command-hero">
-        <div className="panel-header">
-          <div>
-            <p className="eyebrow">指挥台</p>
-            <h2 className="command-hero-title">现在优先处理什么，一屏内先看清楚。</h2>
-            <p className="panel-copy">先看最急的一条，再往下排。</p>
+      <section
+        className="panel-card emphasis-card command-hero command-hero-cyber"
+        data-command-style="cyber-tactical"
+      >
+        <div className="command-hero-grid">
+          <div className="command-hero-copy">
+            <div className="panel-header">
+              <div>
+                <p className="eyebrow">TACTICAL DECK</p>
+                <h2 className="command-hero-title">现在优先处理什么，一屏内先看清楚。</h2>
+                <p className="panel-copy">
+                  把异常、会话、对象与操作流压进同一块战术终端，先锁定最需要人工介入的一条线。
+                </p>
+              </div>
+              <div className="inline-group">
+                <ToneChip tone="rust" label={`${incidentQueue.length} 条待处理`} />
+                <ToneChip tone="amber" label={`${releaseQueue.length} 个发布/恢复事项`} />
+              </div>
+            </div>
           </div>
-          <div className="inline-group">
-            <ToneChip tone="rust" label={`${incidentQueue.length} 条待处理`} />
-            <ToneChip tone="amber" label={`${releaseQueue.length} 个发布/恢复事项`} />
-          </div>
+
+          <aside className="command-hero-aside">
+            <div className="command-hero-aside-title">终端焦点</div>
+            <div className="command-hero-aside-grid">
+              <div className="command-hero-aside-card">
+                <span>优先异常</span>
+                <strong>{priorityIncident ? priorityIncident.title : "当前没有排队异常"}</strong>
+                <p>{priorityIncident ? priorityIncident.nextAction : "可先转去待办台继续巡视。"}</p>
+              </div>
+              <div className="command-hero-aside-card">
+                <span>活跃会话</span>
+                <strong>{prioritySession ? prioritySession.title : "当前没有活跃会话"}</strong>
+                <p>{prioritySession ? prioritySession.summary : "审计流会继续回补最近动作。"}</p>
+              </div>
+              <div className="command-hero-aside-card">
+                <span>风险对象</span>
+                <strong>{priorityAgent ? priorityAgent.name : "当前没有需关注对象"}</strong>
+                <p>{priorityAgent ? priorityAgent.riskNote : "健康对象可直接承接下一轮工作。"}</p>
+              </div>
+            </div>
+          </aside>
         </div>
         <div className="console-status-row">
           <span className={`sync-pill ${isAutoRefreshing ? "busy" : "ready"}`}>
@@ -147,7 +177,7 @@ export function CommandDeckView({
         </div>
       </section>
 
-      <section className="panel-card duty-switchboard">
+      <section className="panel-card duty-switchboard" data-panel-variant="switchboard">
         <div className="panel-header">
           <div>
             <p className="panel-title">现在先处理哪一件</p>
@@ -227,7 +257,7 @@ export function CommandDeckView({
         </div>
       </section>
 
-      <section className="stat-band">
+      <section className="stat-band" data-stat-style="terminal-band">
         <div className="stat-card">
           <div className="stat-label">智能体总数</div>
           <div className="stat-value">{agents.length}</div>

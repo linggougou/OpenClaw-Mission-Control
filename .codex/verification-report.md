@@ -1344,3 +1344,212 @@ openclaw cron runs --id 7fe65064-d69b-479e-9407-6a0dd21a71d6 --limit 5
 
 - 上一轮“server 必须在 08:00 在线”的风险已不再成立，当前主链路已经改为 inbox 解耦。
 - `failed` 目录目前只有底层文件迁移能力，还没有前端排障入口；后续如要提升可维护性，可增加失败列表或简单诊断页。
+
+## myOpenclaw 阅读中枢收敛复核（2026-04-09 18:14:53 +0800）
+
+### 审查范围
+
+- `docs/superpowers/specs/2026-04-09-myopenclaw-scope-convergence-design.md`
+- `docs/superpowers/plans/2026-04-09-myopenclaw-scope-convergence.md`
+- `apps/web/src/App.tsx`
+- `apps/web/src/console-shell.tsx`
+- `apps/web/src/console-topbar-actions.tsx`
+- `apps/web/src/views/console-stage-view.tsx`
+- `apps/web/src/views/today-reading-view.tsx`
+- `apps/web/src/views/daily-digest-view.tsx`
+- `apps/web/src/views/search-hub-view.tsx`
+- `apps/web/src/views/system-hub-view.tsx`
+- `apps/web/e2e/console.spec.ts`
+- `.codex/context-summary-myopenclaw-scope-convergence.md`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“myOpenclaw 收敛为个人日报与知识中枢、每日阅读优先、系统入口弱化”的本轮目标。
+- 原始意图覆盖：已覆盖一级导航收敛、今日首页、归档回看、检索入口、弱化系统入口与主路径验证。
+- 交付物映射：
+  - 规格文档：`docs/superpowers/specs/2026-04-09-myopenclaw-scope-convergence-design.md`
+  - 实施计划：`docs/superpowers/plans/2026-04-09-myopenclaw-scope-convergence.md`
+  - 上下文摘要：`.codex/context-summary-myopenclaw-scope-convergence.md`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：93/100**
+  - 今日页、归档页和壳层语义已经统一到阅读主线。
+  - `today -> archive` 的时序问题已通过更准确的加载态判断修复。
+- **测试覆盖：94/100**
+  - 前端主路径 4 条 Playwright smoke 全绿。
+  - 服务端日报相关 6 条测试全绿，全仓 typecheck 通过。
+- **规范遵循：93/100**
+  - 规格、计划、上下文摘要、操作日志和验证报告都已补齐。
+  - 本轮所有新增文案与记录均保持简体中文。
+
+### 战略维度评分
+
+- **需求匹配：96/100**
+  - 首页已明确回答“今天先读什么”，主导航只保留 `今日 / 归档 / 检索`。
+  - `接入与系统` 已降级为弱化入口，不再抢一级主线。
+- **架构一致：89/100**
+  - 表层产品结构已收敛成功，且异常兜底也已回到今日阅读。
+  - 但底层仍保留旧控制台视图与状态域，后续仍需独立任务继续下线或隔离。
+- **风险评估：88/100**
+  - 当前剩余风险主要是“旧控制台架构仍在代码里可达”，不是用户主路径功能错误。
+
+### 综合评分
+
+- **92/100**
+- **建议：通过**
+
+判定理由：
+
+- 阅读主路径已经稳定，且与用户最新产品定位一致。
+- 顶栏、壳层、今日页、归档页的核心心智已从“控制台”切换到“阅读中枢”。
+- 服务端日报归档能力未被本轮前端重构破坏。
+- 当前剩余问题主要是架构层历史包袱，适合作为后续独立收尾任务，而不是阻塞本轮交付的问题。
+
+### 本地验证结果
+
+#### 1. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+- 覆盖首页、归档、检索、today -> archive 跳转四条主路径
+
+#### 2. 服务端日报链路回归
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/server exec tsx --test test/daily-digest-routes.test.ts test/build-server.test.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `pass 6`
+- 覆盖 buildServer、日报列表、正文、导入、400 非法请求、读取时自动吸收 inbox
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `apps/memory-hub typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/web typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- `console-stage-view.tsx`、`App.tsx`、`command-deck-view.tsx` 仍保留旧控制台结构与隐藏入口，建议下一轮做“旧控制台视图隔离 / 下线”专项。
+- 当前壳层类名与主题变量仍保留 `console` / `hud` / `cyberpunk` 旧命名；这不影响主路径使用，但后续可以做一次代码语义清理，降低维护噪音。
+
+## 阅读态沉浸式全屏展示复核（2026-04-09 22:47:04 +0800）
+
+### 审查范围
+
+- `apps/web/src/console-types.ts`
+- `apps/web/src/console-constants.ts`
+- `apps/web/src/console-shell.tsx`
+- `apps/web/src/console-topbar-actions.tsx`
+- `apps/web/src/views/console-stage-view.tsx`
+- `apps/web/src/views/daily-digest-view.tsx`
+- `apps/web/src/styles.css`
+- `apps/web/e2e/console.spec.ts`
+- `apps/web/src/App.tsx`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“日报详情尽量全屏展示、提升报纸阅读效果”的本轮目标。
+- 原始意图覆盖：已覆盖沉浸式阅读态、顶部期次导览、正文全宽主视野与正式视图归一化。
+- 交付物映射：
+  - 代码：`App.tsx`、`daily-digest-view.tsx`、`console-stage-view.tsx`、`styles.css`
+  - 测试：`apps/web/e2e/console.spec.ts`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：94/100**
+  - 归档页根据是否已选中正文切换布局，结构清晰，避免额外路由或模式切换复杂度。
+  - `ProductViewKey` 与 `normalizeProductView()` 让主产品视图模型更明确。
+- **测试覆盖：92/100**
+  - 已新增沉浸式阅读态的 E2E 断言。
+  - 本轮未改后端，因此未重复运行服务端测试，风险可接受。
+- **规范遵循：94/100**
+  - 继续沿用既有页面骨架、样式体系与本地验证方式，且补齐了中文留痕。
+
+### 战略维度评分
+
+- **需求匹配：96/100**
+  - 报纸正文在已选中详情后进入更接近全屏阅读的沉浸式版式，展示效果明显更集中。
+- **架构一致：93/100**
+  - 正式产品视图现在明确只服务 `今日 / 归档 / 检索 / 接入与系统`，更符合当前产品定位。
+- **风险评估：89/100**
+  - 主要剩余风险仍是旧控制台状态域还留在 `App.tsx`，但它们已不再穿透到正式舞台视图。
+
+### 综合评分
+
+- **94/100**
+- **建议：通过**
+
+判定理由：
+
+- 用户最关心的“日报详情要更像阅读页而不是控制页”已经落地。
+- 本轮没有引入第二套页面路径，而是在原归档页内部完成阅读态升级，维护成本可控。
+- 正式视图归一化让后续继续拆旧控制台逻辑更顺滑。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+- 归档 smoke 已覆盖 `沉浸式阅读`、`.digest-layout.immersive`、`.digest-reader-rail-list`
+
+### 剩余风险与补偿计划
+
+- `App.tsx` 仍保留大量 legacy 控制台状态和 hook；后续建议继续做“根组件瘦身”，把未对主产品生效的状态域逐步下线。
+- 当前“全屏”是相对主舞台全宽，而不是浏览器原生阅读模式；如果后续还要更强的沉浸感，可再加隐藏顶栏/浏览器级阅读模式切换。

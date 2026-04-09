@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { navItems } from "./console-constants";
-import type { ViewKey } from "./console-types";
+import type { ProductViewKey } from "./console-types";
 
 type ConsoleShellProps = {
-  activeView: ViewKey;
-  incidentCount: number;
-  releaseCount: number;
-  healthyCount: number;
+  activeView: ProductViewKey;
+  readingFocusCount: number;
+  archiveCount: number;
+  searchSignalCount: number;
   topbarEyebrow: string;
   topbarTitle: string;
   topbarDescription: string;
@@ -14,7 +14,7 @@ type ConsoleShellProps = {
   refreshDisabled: boolean;
   refreshLabel: string;
   onRefresh: () => void;
-  onNavigate: (view: ViewKey) => void;
+  onNavigate: (view: ProductViewKey) => void;
   topbarActions: ReactNode;
   errorBanner?: ReactNode;
   children: ReactNode;
@@ -22,9 +22,9 @@ type ConsoleShellProps = {
 
 export function ConsoleShell({
   activeView,
-  incidentCount,
-  releaseCount,
-  healthyCount,
+  readingFocusCount,
+  archiveCount,
+  searchSignalCount,
   topbarEyebrow,
   topbarTitle,
   topbarDescription,
@@ -38,17 +38,19 @@ export function ConsoleShell({
   children
 }: ConsoleShellProps) {
   return (
-    <div className="app-shell">
-      <div className="ambient ambient-one" />
-      <div className="ambient ambient-two" />
+    <div className="app-shell" data-console-theme="cyberpunk">
+      <div aria-hidden="true" className="ambient ambient-one" />
+      <div aria-hidden="true" className="ambient ambient-two" />
+      <div aria-hidden="true" className="ambient ambient-grid" />
+      <div aria-hidden="true" className="ambient ambient-scanlines" />
 
-      <div className="console-shell">
+      <div className="console-shell" data-console-surface="hud">
         <aside className="shell-panel sidebar">
           <div className="brand-block">
-            <div className="brand-badge">控</div>
+            <div className="brand-badge">读</div>
             <div className="brand-copy">
-              <p className="eyebrow">OpenClaw 指挥台</p>
-              <h2>运营指挥台</h2>
+              <p className="eyebrow">myOpenclaw // 每日阅读中枢</p>
+              <h2>个人日报与知识中枢</h2>
             </div>
           </div>
 
@@ -69,20 +71,29 @@ export function ConsoleShell({
           </nav>
 
           <section className="sidebar-section">
-            <div className="sidebar-title">当班摘要</div>
+            <div className="sidebar-title">阅读主线</div>
             <div className="mini-list">
               <div className="mini-item">
-                <strong>{incidentCount} 条待处理</strong>
-                <p>优先关注断连、审批阻塞和待验证项。</p>
+                <strong>先读今天</strong>
+                <p>当前头版已经提炼出 {readingFocusCount} 个值得先看的主题线索。</p>
               </div>
               <div className="mini-item">
-                <strong>{releaseCount} 个复核 / 恢复对象</strong>
-                <p>近期活跃或需要人工复核的对象会集中出现在这里。</p>
+                <strong>再翻归档</strong>
+                <p>目前已有 {archiveCount} 期日报可继续回翻和补读。</p>
               </div>
               <div className="mini-item">
-                <strong>{healthyCount} 个健康智能体</strong>
-                <p>当前可以直接承接工作的在线对象。</p>
+                <strong>最后检索</strong>
+                <p>检索面板可联动 {searchSignalCount} 条接入信号帮助你找回线索。</p>
               </div>
+            </div>
+          </section>
+
+          <section className="sidebar-section sidebar-section-terminal">
+            <div className="sidebar-title">产品边界</div>
+            <div className="terminal-signals">
+              <span>每日阅读优先</span>
+              <span>归档回看</span>
+              <span>接入弱化</span>
             </div>
           </section>
         </aside>

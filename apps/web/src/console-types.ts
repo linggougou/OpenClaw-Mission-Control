@@ -7,7 +7,13 @@ import type {
   QueueTaskState
 } from "@openclaw-mission-control/shared";
 
+export type ProductViewKey = "today" | "archive" | "search" | "system";
+
 export type ViewKey =
+  | "today"
+  | "archive"
+  | "search"
+  | "system"
   | "command-deck"
   | "digest"
   | "queue"

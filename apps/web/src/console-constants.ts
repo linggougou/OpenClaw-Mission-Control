@@ -1,5 +1,5 @@
 import type { AgentStatus } from "@openclaw-mission-control/shared";
-import type { Tone, ViewKey } from "./console-types";
+import type { ProductViewKey, Tone } from "./console-types";
 
 export const statusMeta: Record<
   AgentStatus,
@@ -47,114 +47,54 @@ export const statusMeta: Record<
 };
 
 export const viewMeta: Record<
-  ViewKey,
+  ProductViewKey,
   {
     eyebrow: string;
     title: string;
     description: string;
   }
 > = {
-  "command-deck": {
-    eyebrow: "控制台总览",
-    title: "指挥台",
-    description: "先看系统健康度、待处理动作和当前会话。"
+  today: {
+    eyebrow: "每日阅读",
+    title: "今日",
+    description: "先看今天最值得读的晨报、要点和继续跟踪线索。"
   },
-  digest: {
-    eyebrow: "晨读归档",
-    title: "日报",
-    description: "查看每日抓取归档、切换期次，并用报纸版式阅读摘要正文。"
+  archive: {
+    eyebrow: "历史回看",
+    title: "归档",
+    description: "按日期、期次、来源和主题回翻已经入档的晨报。"
   },
-  queue: {
-    eyebrow: "值班待办",
-    title: "待办台",
-    description: "把异常、审批阻塞、发布恢复和观察名单集中处理。"
+  search: {
+    eyebrow: "内容发现",
+    title: "检索",
+    description: "搜索记忆与归档，把需要的线索重新找回来。"
   },
-  agents: {
-    eyebrow: "智能体运营",
-    title: "智能体",
-    description: "按状态筛选智能体，并进入详情和关联会话。"
-  },
-  team: {
-    eyebrow: "团队协作",
-    title: "团队控制台",
-    description: "先看 owner、状态、阻塞原因和最近交接，再区分工作流问题与记忆治理。"
-  },
-  "agent-detail": {
-    eyebrow: "单体钻取",
-    title: "智能体详情",
-    description: "聚焦单个智能体的配置、风险和当前动作。"
-  },
-  "docs-memory": {
-    eyebrow: "知识与记忆",
-    title: "Docs and Memory",
-    description: "看全局记忆健康、跨智能体检索，以及这套记忆现在是如何被召回的。"
-  },
-  sessions: {
-    eyebrow: "会话与运行态",
-    title: "聊天与会话",
-    description: "在运营工作流内查看对话、工具事件和人工干预点。"
-  },
-  audit: {
-    eyebrow: "可追溯性",
-    title: "审计时间线",
-    description: "查看最近操作、重启结果和阻塞链路。"
-  },
-  settings: {
-    eyebrow: "环境与护栏",
-    title: "设置",
-    description: "确认接线状态、护栏与恢复策略。"
+  system: {
+    eyebrow: "维护入口",
+    title: "接入与系统",
+    description: "查看接入状态、归档目录、检索接线和调试刷新信息。"
   }
 };
 
 export const navItems: Array<{
-  id: ViewKey;
+  id: ProductViewKey;
   short: string;
   label: string;
 }> = [
   {
-    id: "command-deck",
-    short: "指",
-    label: "指挥台"
+    id: "today",
+    short: "今",
+    label: "今日"
   },
   {
-    id: "digest",
-    short: "报",
-    label: "日报"
+    id: "archive",
+    short: "档",
+    label: "归档"
   },
   {
-    id: "queue",
-    short: "待",
-    label: "待办台"
-  },
-  {
-    id: "agents",
-    short: "智",
-    label: "智能体"
-  },
-  {
-    id: "team",
-    short: "队",
-    label: "团队控制台"
-  },
-  {
-    id: "docs-memory",
-    short: "忆",
-    label: "Docs & Memory"
-  },
-  {
-    id: "sessions",
-    short: "会",
-    label: "聊天与会话"
-  },
-  {
-    id: "audit",
-    short: "审",
-    label: "审计"
-  },
-  {
-    id: "settings",
-    short: "设",
-    label: "设置"
+    id: "search",
+    short: "索",
+    label: "检索"
   }
 ];
 
