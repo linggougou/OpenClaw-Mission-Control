@@ -2,6 +2,107 @@
 
 更新时间：2026-04-09 00:40:00 +0800
 
+## 日报原帖链接闭环（2026-04-10 10:20:00 +0800）
+
+### 任务
+
+- 以 agent team 模式把“日报原帖跳转”尽量一次做完。
+- 当前机器仅存在 `myOpenclaw` 仓库，不存在可直接修改的 `openclaw` 仓库代码。
+- 本轮目标收敛为：
+  - 在 `myOpenclaw` 内补齐日报原帖链接的共享契约、归档解析、导入脚本和阅读展示
+  - 提供 `openclaw` 未来输出链接时应遵循的字段约定
+  - 保持老归档兼容
+
+### 环境与约束
+
+- 使用语言：简体中文。
+- 当前会话未提供 `desktop-commander`、`context7`、`github.search_code`、`sequential-thinking` 工具，改用本地 `rg`、`sed`、`pnpm`、`tsc`、Playwright 做证据收集与验证。
+- 用户明确要求使用 agent team 模式。
+- 当前机器未发现 `openclaw` 仓库目录，无法直接修改其源码，只能在本仓库输出兼容接收端与对接契约。
+
+### 编码前检查 - 日报原帖链接闭环
+
+- 已查阅上下文摘要文件：`.codex/context-summary-daily-digest-link-bridge.md`
+- 将使用以下可复用组件：
+  - `apps/server/src/daily-digest-archive.ts`：frontmatter 读取、归档写入、字段兜底
+  - `scripts/import-daily-digest.mjs`：日报源文件导入入口
+  - `apps/web/src/views/daily-digest-view.tsx`：归档阅读页与正文链接渲染
+  - `apps/server/test/daily-digest-routes.test.ts`：归档协议回归模式
+  - `apps/web/e2e/console.spec.ts`：阅读页 E2E 回归模式
+- 将遵循命名约定：英文标识符 + 中文文案。
+- 将遵循代码风格：共享契约走 Zod，服务端走 Fastify + parser helper，前端延续现有赛博报馆阅读风格。
+- 确认不重复造轮子，证明：已检查 `packages/shared/src/index.ts`、`apps/server/src/daily-digest-archive.ts`、`scripts/import-daily-digest.mjs`、`apps/web/src/views/daily-digest-view.tsx`、`apps/server/test/daily-digest-routes.test.ts`、`apps/web/e2e/console.spec.ts`。
+
+### 并行分工
+
+- 子 agent A：负责 `packages/shared`、`apps/server`、`scripts` 的日报原帖引用协议与回归测试。
+- 子 agent B：负责 `apps/web` 的原文跳转展示与 E2E。
+- 主代理：负责上下文梳理、集成冲突处理、`.codex` 留痕、最终验证和交付。
+
+### 已执行步骤
+
+1. 复核当前仓库与本机目录，确认没有可直接修改的 `openclaw` 源码仓库，仅存在 `myOpenclaw` 仓库与 `~/.openclaw/*` 运行目录。
+2. 更新上下文摘要：`.codex/context-summary-daily-digest-link-bridge.md`。
+3. 更新既有设计文档中的协议示例：
+   - `docs/superpowers/specs/2026-04-08-daily-digest-import-design.md`
+   - `docs/superpowers/specs/2026-04-08-openclaw-linux-do-daily-digest-cron.md`
+4. 统一日报原帖字段命名为 `references`，并保留对旧 frontmatter 键 `originalPosts` 的兼容读取。
+5. 补齐共享契约、服务端归档读写、导入脚本和阅读页展示：
+   - `packages/shared/src/index.ts`
+   - `apps/server/src/daily-digest-archive.ts`
+   - `scripts/import-daily-digest.mjs`
+   - `apps/web/src/App.tsx`
+   - `apps/web/src/views/daily-digest-view.tsx`
+   - `apps/web/src/styles.css`
+6. 补齐回归测试：
+   - `apps/server/test/daily-digest-routes.test.ts`
+   - `apps/web/e2e/console.spec.ts`
+7. 先行验证时发现：
+   - 共享包导出需要先 build 才能被服务端运行时读取
+   - `App.tsx` 需要对 `references` 做空数组归一化
+   - `daily-digest-archive.ts` 中的正则分组索引需补 `undefined` 兜底，才能通过整仓 `typecheck`
+8. 完成修复后重新执行完整本地验证。
+
+### 编码后声明 - 日报原帖链接闭环
+
+#### 1. 复用了以下既有组件
+
+- `packages/shared/src/index.ts`：继续沿用 Zod 共享契约扩展 detail schema。
+- `apps/server/src/daily-digest-archive.ts`：沿用 frontmatter 解析、归档写入与 inbox 吸收模式。
+- `scripts/import-daily-digest.mjs`：沿用 frontmatter -> digest payload 的导入模式。
+- `apps/web/src/views/daily-digest-view.tsx`：沿用现有报纸阅读布局，仅在 sidebar 中追加“原文跳转”。
+- `apps/server/test/daily-digest-routes.test.ts` 与 `apps/web/e2e/console.spec.ts`：沿用既有回归体系扩展新行为验证。
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：代码标识符仍使用英文，界面文案与文档使用中文。
+- 文件组织：没有新增旁路模块，继续在 shared / server / scripts / web 既有边界内扩展。
+- 代码风格：服务端继续用 helper + parser 组合，前端继续用函数组件和现有样式类体系。
+
+#### 3. 对比了以下相似实现
+
+- `apps/server/src/daily-digest-archive.ts` 既有 `sources` 解析：本轮复用同样的“frontmatter 优先 + 兜底”思路扩到 `references`。
+- `apps/web/src/views/daily-digest-view.tsx` 既有正文 Markdown 链接渲染：本轮保留正文内联链接，同时新增结构化原文区。
+- `scripts/import-daily-digest.mjs` 既有 `sources` 导入逻辑：本轮按相同模式扩展 `references` 透传。
+
+#### 4. 未重复造轮子的证明
+
+- 已检查 `packages/shared/src/index.ts`、`apps/server/src/daily-digest-archive.ts`、`scripts/import-daily-digest.mjs`、`apps/web/src/views/daily-digest-view.tsx`。
+- 结论：仓库中此前不存在结构化原帖引用字段，也不存在归档阅读页的专属原文跳转区，因此本轮是在既有链路上增量扩展，而非重复实现。
+
+### 本轮验证结果
+
+- `corepack pnpm --filter @openclaw-mission-control/shared build`
+  - 结果：通过
+- `corepack pnpm --filter @openclaw-mission-control/server exec tsx --test test/daily-digest-routes.test.ts`
+  - 结果：6/6 通过
+- `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+  - 结果：通过
+- `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+  - 结果：6/6 通过
+- `corepack pnpm typecheck`
+  - 结果：通过
+
 ## 任务
 
 浏览当前项目，判断哪里需要优化，哪里值得继续开发。
@@ -1102,3 +1203,542 @@
 
 - 检查了 `daily-digest-view.tsx`、`styles.css`、`console-stage-view.tsx`、`console-topbar-actions.tsx` 和既有 E2E。
 - 结论：本轮是在现有归档阅读页内部完成阅读态切换，没有再新增第二个“全屏阅读页”或平行路由。
+
+## 2026-04-09 23:06:41 +0800
+
+### 任务
+
+- 继续推进 `myOpenclaw` 根组件瘦身。
+- 将 `App.tsx` 从“控制台总装配根节点”重写成“阅读中枢专用根节点”。
+- 让 `useMemoryConsole` 的自动加载逻辑切换到当前正式视图模型，避免继续受旧 `docs-memory / team` 入口驱动。
+
+### 已执行步骤
+
+1. 复核当前根组件和相关依赖：
+   - `apps/web/src/App.tsx`
+   - `apps/web/src/hooks/use-memory-console.ts`
+   - `apps/web/src/views/console-stage-view.tsx`
+   - `apps/web/src/console-shell.tsx`
+   - `apps/web/src/console-topbar-actions.tsx`
+2. 确认 `useMemoryConsole` 仅在 `App.tsx` 中使用，可直接按当前产品形态收口。
+3. 重写 `apps/web/src/App.tsx`：
+   - 正式视图状态改为 `ProductViewKey`
+   - 只保留日报归档、日报详情、memory 搜索/概览相关状态
+   - 删除原先大段队列、审计、会话、团队 lane、智能体、设置等控制台根逻辑
+   - 顶栏刷新逻辑改成“刷新归档 / 刷新接线”两条主线
+4. 调整 `apps/web/src/hooks/use-memory-console.ts`：
+   - 入参类型改为 `ProductViewKey`
+   - 自动加载入口改为 `search / system`
+   - 删除已不再适配当前产品视图模型的 promotion detail 旧 effect
+5. 重新执行本地验证：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - 根组件瘦身
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/console-shell.tsx`：继续承担壳层、导航和顶栏容器
+- `apps/web/src/views/console-stage-view.tsx`：继续承担四个正式视图的舞台分发
+- `apps/web/src/hooks/use-memory-console.ts`：继续承担 memory 搜索、健康和概览的读取
+- `apps/web/src/api.ts`：继续承担日报与 memory 接口读取，不新增新的数据访问层
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：继续使用英文标识符 + 中文界面/日志说明
+- 代码风格：保持 React 顶层状态驱动子视图，不引入新的状态库
+- 文件组织：本轮所有研发留痕继续写回项目内 `.codex/`
+
+#### 3. 对比了以下相似实现
+
+- 相比旧 `App.tsx` 汇总整个控制台状态，本轮根组件只保留阅读主路径所需状态
+- 相比旧 `useMemoryConsole` 依赖 `docs-memory / team` 入口触发数据加载，本轮改成与正式产品视图 `search / system` 对齐
+- 相比上一轮“表层路由已收敛，但根组件仍很重”，本轮真正把根装配层一起收瘦了
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `App.tsx`、`use-memory-console.ts`、`console-stage-view.tsx` 和既有 E2E。
+- 结论：本轮只是收缩根装配层和现有 hook 的职责，没有新增新的 root、memory facade 或平行数据层。
+
+## 2026-04-09 23:25:55 +0800
+
+### 任务
+
+- 将仍留在 `apps/web/src/` 主目录中的 legacy Mission Control 模块做物理隔离。
+- 把旧控制台 `views/` 与专属 `hooks/` 收进 `apps/web/src/legacy/`。
+- 让当前 `src/` 顶层目录只保留阅读中枢主线和仍在正式产品中使用的模块。
+
+### 已执行步骤
+
+1. 盘点当前 `apps/web/src/` 目录与 legacy 依赖关系：
+   - 确认当前正式产品只使用 `App.tsx`、`console-shell.tsx`、`console-topbar-actions.tsx`、`console-stage-view.tsx`、阅读主线视图和 `use-memory-console.ts`
+   - 确认旧 `views/` 与多数组件 workflow hooks 已不再被主产品入口引用
+2. 创建 legacy 目录：
+   - `apps/web/src/legacy/views`
+   - `apps/web/src/legacy/hooks`
+3. 迁移旧控制台视图文件到 `apps/web/src/legacy/views/`：
+   - `agent-detail-view.tsx`
+   - `agents-view.tsx`
+   - `audit-view.tsx`
+   - `command-deck-view.tsx`
+   - `docs-memory-view.tsx`
+   - `queue-view.tsx`
+   - `sessions-view.tsx`
+   - `settings-view.tsx`
+   - `team-console-view.tsx`
+4. 迁移旧控制台 workflow hooks 到 `apps/web/src/legacy/hooks/`：
+   - `use-agent-change-workflow.ts`
+   - `use-audit-feed.ts`
+   - `use-audit-selection.ts`
+   - `use-console-bootstrap.ts`
+   - `use-console-filters.ts`
+   - `use-console-navigation.ts`
+   - `use-console-stream.ts`
+   - `use-operation-feed.ts`
+   - `use-operation-stream.ts`
+   - `use-session-stream.ts`
+   - `use-session-workflow.ts`
+   - `use-settings-workflow.ts`
+5. 批量修正迁移后的相对导入路径：
+   - `legacy/views` 改为引用 `../../console-*`、`../../api` 与 `../hooks`
+   - `legacy/hooks` 改为引用 `../../console-*`、`../../api`
+6. 新增 `apps/web/src/legacy/README.md`，明确 legacy 边界与后续下线原则。
+7. 执行本地验证：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - legacy 物理隔离
+
+#### 1. 复用了以下既有组件
+
+- 当前正式产品入口 `App.tsx`、`console-shell.tsx`、`console-stage-view.tsx` 未被重新扩展 legacy 依赖
+- 旧控制台模块保留原实现，仅调整目录与相对导入路径
+- `use-memory-console.ts` 继续留在主路径，因为它仍服务检索与系统入口
+
+#### 2. 遵循了以下项目约定
+
+- 目录边界更清晰：正式产品与 legacy 实现分开存放
+- 无新增技术栈、无新增状态管理、无新增并行入口
+- 继续使用项目内 `.codex/` 留痕
+
+#### 3. 对比了以下相似实现
+
+- 相比上一步仅在路由和根组件层面“逻辑隔离” legacy，本轮进一步完成了“目录物理隔离”
+- 相比之前 `src/views` 与 `src/hooks` 混放正式产品和旧控制台代码，本轮把旧模块整体收进 `src/legacy/`
+- 相比单纯写 README 说明“这些是旧模块”，本轮实际完成了文件迁移
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `App.tsx` 当前真实引用链、`find src` 目录结构、legacy 视图与 hooks 之间的依赖关系。
+- 结论：本轮没有新造第二套实现，只是把不再参与主产品的旧模块从当前主目录收口到 `legacy/`。
+
+## 2026-04-10 00:02:13 +0800
+
+### 任务
+
+- 删除已经确认无引用的 legacy 旧控制台文件。
+- 把 `console-types.ts`、`console-helpers.ts`、`use-memory-console.ts` 收紧到当前阅读中枢真实使用的最小边界。
+- 保留 `.codex` 留痕和 `apps/web/src/legacy/README.md`，明确“已下线”而不是“待接回”。
+
+### 编码前检查 - 阅读中枢 legacy 真删除
+
+时间：2026-04-10 00:02:13 +0800
+
+□ 已查阅上下文摘要文件：`.codex/context-summary-reading-hub-legacy-prune.md`
+□ 将使用以下可复用组件：
+
+- `apps/web/src/App.tsx`：验证根组件当前只消费日报与 memory 搜索能力
+- `apps/web/src/views/console-stage-view.tsx`：验证正式舞台只保留四个产品视图
+- `apps/web/e2e/console.spec.ts`：复用正式产品 smoke 验证路径
+- `apps/web/e2e/console-fixtures.ts`：确认 `console-types.ts` 仍需保留 team workflow 夹具类型
+□ 将遵循命名约定：英文标识符 + 简体中文文案、日志、注释
+□ 将遵循代码风格：React 顶层状态汇聚 + 视图分发，不新增平行数据层
+□ 确认不重复造轮子，证明：已核对 `App.tsx`、`console-stage-view.tsx`、`use-memory-console.ts`、`console.spec.ts`，本轮只删除旧边界，不新增新实现
+
+### 已执行步骤
+
+1. 复核正式产品真实引用链：
+   - `console-helpers.ts` 在非 legacy 代码中只剩 `toneClassName()` 和 `formatDateTimeLabel()`
+   - `useMemoryConsole()` 只由 `App.tsx` 使用，且只消费 memory 概览、health 与搜索能力
+   - `console-types.ts` 在正式产品和 E2E 中只剩产品视图、日报归档类型、tone 与 team workflow 夹具类型需要保留
+2. 删除 legacy 文件实体：
+   - 删除 `apps/web/src/legacy/views/*`
+   - 删除 `apps/web/src/legacy/hooks/*`
+   - 保留并更新 `apps/web/src/legacy/README.md`
+3. 收紧 `apps/web/src/console-helpers.ts`：
+   - 删除所有只服务旧控制台的辅助函数
+   - 只保留 `toneClassName()` 与 `formatDateTimeLabel()`
+4. 收紧 `apps/web/src/console-types.ts`：
+   - 删除旧 `ViewKey`
+   - 删除大量只服务旧控制台页面、会话、审批、设置、重启与操作流水的类型
+   - 保留正式产品视图类型、日报归档类型、tone，以及 E2E 仍使用的 team workflow 类型
+5. 重写 `apps/web/src/hooks/use-memory-console.ts`：
+   - 删除 agent memory、promotion 审核、recall detail 等旧状态机
+   - 只保留 memory 概览、health、搜索查询和搜索结果
+   - 自动加载入口继续限制在 `search / system`
+6. 完成 fresh 验证：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - 阅读中枢 legacy 真删除
+
+时间：2026-04-10 00:02:13 +0800
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/App.tsx`：继续作为阅读中枢根装配层，不新增第二套入口
+- `apps/web/src/views/console-stage-view.tsx`：继续作为正式四视图舞台
+- `apps/web/e2e/console.spec.ts`：直接复用正式产品 smoke，不新增临时验证脚本
+- `apps/web/e2e/console-fixtures.ts`：保留 team workflow 夹具类型边界，避免误删测试依赖
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：继续使用英文标识符与简体中文文案/日志
+- 代码风格：继续采用 React 顶层状态汇聚与 props 分发
+- 文件组织：正式产品代码保留在 `apps/web/src/`，过程留痕写入项目内 `.codex/`
+
+#### 3. 对比了以下相似实现
+
+- 相比上一轮“把旧控制台迁到 `legacy/`”，本轮进一步完成了真正删除
+- 相比旧 `useMemoryConsole.ts` 同时承载检索与旧审核流，本轮只保留阅读中枢正在使用的 memory 能力
+- 相比旧 `console-helpers.ts` / `console-types.ts` 继续作为控制台全集出口，本轮改成正式产品与 E2E 夹具的最小共享边界
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `App.tsx`、`console-stage-view.tsx`、`console-helpers.ts`、`console-types.ts`、`use-memory-console.ts`、`console.spec.ts`
+- 结论：本轮没有新增新的 helper、hook、facade 或兼容层，只删除已无引用旧实现并收紧公共边界
+
+## 2026-04-10 08:54:21 +0800
+
+### 任务
+
+- 继续收瘦阅读中枢公共边界，把 `apps/web/src/api.ts` 从旧控制台全量 API 门面裁剪为正式产品真实需要的最小集合。
+- 保留日报归档和 memory 检索链路，不再继续承载已下线的 team / queue / session / settings / agent / promotion 等接口。
+
+### 并行策略说明
+
+- 本轮未采用并行 agent。
+- 原因：核心改动集中在单文件 `apps/web/src/api.ts`，属于高密度共享写入面；并行修改容易造成导入、schema 和导出函数互相覆盖。
+- 风险：单线程执行速度稍慢。
+- 补偿措施：先用 `rg` 精确确认真实调用方，再一次性裁剪，并用 fresh 类型检查与 E2E 回归兜底。
+
+### 编码前检查 - 阅读中枢 API 收瘦
+
+时间：2026-04-10 08:54:21 +0800
+
+□ 已查阅上下文摘要文件：`.codex/context-summary-reading-hub-api-prune.md`
+□ 将使用以下可复用组件：
+
+- `apps/web/src/App.tsx`：确认日报 API 只剩列表与详情两个读取点
+- `apps/web/src/hooks/use-memory-console.ts`：确认 memory API 只剩 overview / health / search 三个调用点
+- `apps/web/src/api.ts`：复用 `fetchJson()` 与 `buildQueryString()` 这套请求模板
+- `apps/web/e2e/console.spec.ts`：复用正式产品 smoke 验证路径
+□ 将遵循命名约定：英文标识符 + 简体中文文案、日志、注释
+□ 将遵循代码风格：统一 `fetchJson()` 入口，不引入新的 API facade
+□ 确认不重复造轮子，证明：已核对 `App.tsx`、`use-memory-console.ts`、`api.ts`、`console.spec.ts`，本轮仅删除无调用 API，不新增平行访问层
+
+### 已执行步骤
+
+1. 复核 `api.ts` 当前真实调用方：
+   - `rg` 结果确认非 legacy 代码只剩 `App.tsx` 和 `use-memory-console.ts` 导入 `api.ts`
+   - 进一步确认只实际使用 5 个函数：
+     - `getDailyDigestArchives()`
+     - `getDailyDigestArchive()`
+     - `getMemoryOverview()`
+     - `getMemoryHealth()`
+     - `searchMemory()`
+2. 对比现有实现模式：
+   - `App.tsx`：日报链路
+   - `use-memory-console.ts`：memory 检索链路
+   - `apps/web/e2e/console.spec.ts`：正式产品 smoke 验证链路
+3. 重写 `apps/web/src/api.ts`：
+   - 仅保留 `fetchJson()`、`buildQueryString()` 和上述 5 个正式产品 API 函数
+   - 删除旧控制台相关 schema 导入和导出函数
+4. 新增上下文摘要：
+   - `.codex/context-summary-reading-hub-api-prune.md`
+5. 执行 fresh 验证：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - 阅读中枢 API 收瘦
+
+时间：2026-04-10 08:54:21 +0800
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/api.ts`：继续复用 `fetchJson()` 和 `buildQueryString()`
+- `apps/web/src/App.tsx`：继续作为日报归档调用方
+- `apps/web/src/hooks/use-memory-console.ts`：继续作为 memory 检索调用方
+- `apps/web/e2e/console.spec.ts`：继续作为正式产品 smoke 验证
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：继续使用英文标识符与简体中文文档/日志
+- 代码风格：统一请求模板 + schema 校验，不引入新客户端层
+- 文件组织：产品代码保留在 `apps/web/src/`，过程留痕写入 `.codex/`
+
+#### 3. 对比了以下相似实现
+
+- 相比旧 `api.ts` 同时服务已下线控制台和当前产品，本轮只保留阅读中枢真实使用的正式数据链路
+- 相比 `use-memory-console.ts` 已经收瘦但 `api.ts` 仍是全集出口的状态，本轮让调用层与 API 门面重新对齐
+- 相比前一轮“删掉视图和 hook”，本轮继续下沉到数据访问边界清理
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `App.tsx`、`use-memory-console.ts`、`api.ts`、`console.spec.ts`
+- 结论：本轮没有新增新的请求工具、服务类或适配层，只删除无调用 API 门面并保留统一 schema 校验路径
+
+## 2026-04-10 12:45:26 +0800
+
+### 任务
+
+- 继续围绕“每日阅读优先”优化首页与归档详情。
+- 把今日页做成更像编辑台的阅读入口，把归档详情补齐版面导览与沉浸式切换稳定性。
+
+### 并行策略说明
+
+- 本轮未采用并行 agent。
+- 原因：改动集中在 `today-reading-view.tsx`、`daily-digest-view.tsx` 和同一份 `styles.css`，属于共享视觉与 DOM 结构的耦合写入面。
+- 风险：单线程推进在探索样式时会更慢。
+- 补偿措施：先做上下文检索和设计系统参考，再通过 fresh 类型检查与 E2E 验证锁住回归。
+
+### 设计依据
+
+- 已读取 `brainstorming` skill，确认这轮属于“在既有代码内做目标明确的体验收口”，需要先完成上下文与方案判断。
+- 已运行 `ui-ux-pro-max` 设计系统检索：
+  - 查询：`cyberpunk newspaper reading hub editorial archive`
+  - 结论：保留高对比、夸张极简、编辑风格、大字号层级和强留白，避免复杂流程与无预览入口。
+- 结合当前既有赛博朋克视觉语言，决定不推翻主题，只加强信息层级与阅读导览。
+
+### 编码前检查 - 阅读中枢编辑台聚焦
+
+时间：2026-04-10 12:45:26 +0800
+
+□ 已查阅上下文摘要文件：`.codex/context-summary-reading-hub-editorial-focus.md`
+□ 将使用以下可复用组件：
+
+- `apps/web/src/views/today-reading-view.tsx`：首页头版、继续跟踪、已有摘要区
+- `apps/web/src/views/daily-digest-view.tsx`：markdown 解析与沉浸式归档正文
+- `apps/web/src/styles.css`：阅读区样式与 cyberpunk 主题覆写
+- `apps/web/e2e/console.spec.ts`：阅读主链路 smoke
+□ 将遵循命名约定：英文标识符 + 简体中文文案、日志、注释
+□ 将遵循代码风格：少状态、偏派生数据，不为了界面效果新增状态机
+□ 确认不重复造轮子，证明：已核对日报字段、现有 markdown 解析逻辑和样式体系，本轮只做派生展示与层级重组
+
+### 已执行步骤
+
+1. 上下文与设计参考：
+   - 读取 `today-reading-view.tsx`、`daily-digest-view.tsx`、`styles.css`
+   - 核对 `packages/shared/src/index.ts` 中日报 detail/list 字段，确认无需改接口
+   - 运行 `ui-ux-pro-max` 设计系统检索，确定“编辑风格 + 强层级 + 高对比”的方向
+2. 重构 `apps/web/src/views/today-reading-view.tsx`：
+   - 新增主题聚合与来源聚合派生逻辑
+   - 头版区域增加版次/时长/来源 ledger
+   - 用“阅读动作 + 近期主题地图”替代原本重复的侧栏
+   - 将下半区收敛为“继续跟踪 + 来源分布”，去掉重复的“最近入档”
+3. 重构 `apps/web/src/views/daily-digest-view.tsx`：
+   - 从 markdown 区块中提取 `h2 / h3` 生成版面导览
+   - 给小节标题加锚点，右侧笔记栏加入“阅读提示 / 版面导览”
+   - 归档卡片增加主题标签，帮助判断为什么值得回看
+   - 将沉浸式判定改为 `activeDigestDetail || selectedDigestId`，避免切换期次时短暂退出沉浸态
+4. 扩展 `apps/web/src/styles.css`：
+   - 新增首页 ledger、主题地图、来源分布、正文导览、阅读提示等样式
+   - 补齐 cyberpunk 主题下的新组件覆写
+5. 更新 `apps/web/e2e/console.spec.ts`：
+   - 首页新增断言：`近期主题地图`、`来源分布`
+   - 归档页新增断言：`版面导览`、`今日概览` 导览链接
+6. 执行 fresh 验证：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - 阅读中枢编辑台聚焦
+
+时间：2026-04-10 12:45:26 +0800
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/views/today-reading-view.tsx`：继续作为首页入口，没有新建第二个首页
+- `apps/web/src/views/daily-digest-view.tsx`：继续复用既有 markdown 解析逻辑生成正文
+- `apps/web/src/styles.css`：继续在既有赛博朋克主题上扩展，而不是重写整套视觉系统
+- `apps/web/e2e/console.spec.ts`：继续复用阅读主路径 smoke
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：英文标识符 + 简体中文界面与文档
+- 代码风格：派生数据优先，不新增全局状态
+- 文件组织：改动集中在阅读视图、样式和 `.codex/` 留痕
+
+#### 3. 对比了以下相似实现
+
+- 相比原今日页“上下都有近期待看列表”，本轮改成“继续跟踪 + 来源分布”，内容不再重复
+- 相比原归档详情只展示正文，本轮增加“阅读提示 + 版面导览”，更像真正可翻阅的报纸
+- 相比原切换期次时可能掉出沉浸式布局，本轮保持沉浸态不闪退
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `today-reading-view.tsx`、`daily-digest-view.tsx`、`styles.css`、`packages/shared/src/index.ts`、`console.spec.ts`
+- 结论：本轮没有新增接口、状态管理或新页面，只在现有日报字段上重排信息层级并补齐样式
+
+## 2026-04-10 12:58:09 +0800
+
+### 任务
+
+- 在归档详情中补上“读完下一步”的自然流转。
+- 让用户看完一篇日报后可以直接继续翻下一期、带着当前主题去检索，或回到今日头版。
+
+### 并行策略说明
+
+- 本轮未采用并行 agent。
+- 原因：改动跨越 `App.tsx`、`console-stage-view.tsx`、`daily-digest-view.tsx` 与同一份 `styles.css`，需要同时协调顶层状态、视图 props 和动作样式。
+- 风险：单线程推进会慢一些。
+- 补偿措施：先完成引用与交互链检索，再通过 fresh 类型检查、E2E 和全仓 typecheck 统一回归。
+
+### 编码前检查 - 阅读后流转
+
+时间：2026-04-10 12:58:09 +0800
+
+□ 已查阅上下文摘要文件：`.codex/context-summary-reading-hub-post-reading-flow.md`
+□ 将使用以下可复用组件：
+
+- `apps/web/src/App.tsx`：统一持有导航、选中文章与检索 query
+- `apps/web/src/views/console-stage-view.tsx`：正式产品舞台回调分发
+- `apps/web/src/views/daily-digest-view.tsx`：归档详情正文尾部的动作落点
+- `apps/web/src/styles.css`：复用 `detail-action-band` 样式结构
+- `apps/web/e2e/console.spec.ts`：阅读主路径 smoke
+□ 将遵循命名约定：英文标识符 + 简体中文界面、日志与文档
+□ 将遵循代码风格：根组件持有流转状态，详情页只消费回调和派生数据
+□ 确认不重复造轮子，证明：已核对 `App.tsx`、`console-stage-view.tsx`、`daily-digest-view.tsx` 和已有动作带样式，本轮只复用并串接现有能力
+
+### 已执行步骤
+
+1. 复核当前交互链：
+   - `App.tsx` 已持有 `activeView`、`selectedDigestId`、`memorySearchQuery`
+   - `console-stage-view.tsx` 已具备向视图继续下传回调的结构
+   - `daily-digest-view.tsx` 已拥有下一篇候选、主题、来源和正文底部落点
+2. 扩展顶层流转回调：
+   - 在 `App.tsx` 中新增 `handleOpenToday()` 和 `handleOpenSearch(query?)`
+   - `handleOpenSearch()` 会同步切到 `search` 并写入 query，再立即触发一次搜索
+3. 扩展舞台分发：
+   - `console-stage-view.tsx` 新增 `onOpenToday`、`onOpenSearch` props
+   - 将上述回调继续传入 `DailyDigestView`
+4. 扩展归档详情页：
+   - 基于当前选中文章索引计算下一篇归档候选
+   - 在正文尾部新增 `读完下一步` 动作带
+   - 提供 4 类动作：
+     - 继续翻下一期 / 切回另一篇归档
+     - 按主题继续检索
+     - 按来源继续检索
+     - 回到今日头版
+5. 扩展样式：
+   - 为报纸正文底部动作带补充 `digest-next-step-band` 样式
+   - 补齐 cyberpunk 主题下的视觉覆盖
+6. 扩展 E2E：
+   - 归档页新增 `读完下一步` 和 `按主题继续检索` 可见性断言
+   - 新增从归档页点击“按主题继续检索”并保留 query 的跳转用例
+7. 执行 fresh 验证：
+   - `corepack pnpm --filter @openclaw-mission-control/web typecheck`
+   - `corepack pnpm exec playwright test apps/web/e2e/console.spec.ts`
+   - `corepack pnpm typecheck`
+
+### 编码后声明 - 阅读后流转
+
+时间：2026-04-10 12:58:09 +0800
+
+#### 1. 复用了以下既有组件
+
+- `apps/web/src/App.tsx`：继续作为顶层流转控制中心
+- `apps/web/src/views/console-stage-view.tsx`：继续承担正式产品回调下发
+- `apps/web/src/views/daily-digest-view.tsx`：继续作为归档阅读详情，不新开第二个“阅读完成页”
+- `apps/web/src/styles.css`：继续复用 `detail-action-band` 结构样式
+- `apps/web/e2e/console.spec.ts`：继续复用主链路 smoke
+
+#### 2. 遵循了以下项目约定
+
+- 命名约定：英文标识符 + 简体中文文案/日志
+- 代码风格：根状态驱动流转，不新增 context 或二级状态机
+- 文件组织：改动集中在根组件、舞台、详情页、样式和 `.codex/`
+
+#### 3. 对比了以下相似实现
+
+- 相比原归档详情“看完正文后只能自己决定去哪”，本轮直接在正文尾部给出后续动作
+- 相比只在顶栏放导航按钮，本轮动作更贴近阅读完成的真实时机
+- 相比新开一个中转页，本轮直接复用已有根状态和搜索页，链路更短
+
+#### 4. 未重复造轮子的证明
+
+- 检查了 `App.tsx`、`console-stage-view.tsx`、`daily-digest-view.tsx`、`styles.css`、`console.spec.ts`
+- 结论：本轮没有新增页面、接口或状态层，只在现有阅读流中增加更自然的后续动作
+## 日报原帖归档协议与链路（2026-04-10 12:10:00 +0800）
+
+### 任务
+
+- 在 `myOpenclaw` 内填补“日报原帖引用协议”与服务端归档链路：引入多条原帖字段，兼容老归档并接入导入脚本。
+- 严格限定写入范围为共享 schema、归档解析、导入脚本与服务端测试，配合已经在做的前端展示工作。
+
+### 关键步骤
+
+- 梳理共享 schema、服务端归档逻辑与导入脚本，确认 `sources` 现有契约与 Markdown 回退点。
+- 设计 `originalPosts` 的结构：包括 `url`、可选 `title/sourceId/sourceLabel`、保证 Zod schema 兼容老数据。
+- 在归档读取端：优先解析 frontmatter 新字段，缺失时提取 “原文线索/原帖链接/延伸阅读” 段落中的 Markdown 链接，避免重复。
+- 导入脚本同步解析新字段并通过 API/mode 传入服务端写回归档，保证写回的 Markdown frontmatter 包含 `originalPosts`。
+- 构造回归测试覆盖 frontmatter 读取、Markdown 回退、导入写回三大方向。
+
+### 下一步
+
+- 先扩展共享 schema，下沉到 `apps/server/src/daily-digest-archive.ts` 与 `scripts/import-daily-digest.mjs`。
+- 增加 `apps/server/test/daily-digest-routes.test.ts` 的原帖字段回归，确保新的字段接口和旧 Markdown 兼容。
+- 运行 `corepack pnpm --filter @openclaw-mission-control/server exec tsx --test test/daily-digest-routes.test.ts` 验证回归。
+
+## 日报生产链路修复（2026-04-11 11:08:00 +0800）
+
+### 任务
+
+- 修复 `openclaw -> myOpenclaw` 的 linux.do 晨报生产链路，阻止占位稿进入归档。
+- 排查“现在拿到的数据不对”的根因，并处理当前错误归档。
+
+### 环境与约束
+
+- 当前会话未提供 `desktop-commander`、`context7`、`sequential-thinking`，改用本地脚本、测试和运行目录实证排查。
+- 写入同时涉及当前仓库和 `/Users/ling/.openclaw/*` 运行目录；保持改动范围只围绕日报链路，不扩散到无关模块。
+
+### 根因结论
+
+1. `openclaw` 2026-04-11 的源稿仍使用旧简化合同，只含 `title/date/author/tags/draft` 等字段，不满足 `myOpenclaw` 导入契约。
+2. `openclaw` 的弱校验脚本只检查“有 frontmatter、有链接、文件大于 100 字节”，占位内容也能过。
+3. cron 任务提示词把导入命令写成了 `--mode inbox <file>`，与实际脚本参数顺序不一致；同时默认 `MISSION_CONTROL_HOME` 回退路径也指错了仓库位置。
+
+### 已执行步骤
+
+- 对比项目内 3 处相似实现：
+  - `apps/server/src/daily-digest-archive.ts`
+  - `scripts/import-daily-digest.mjs`
+  - `/Users/ling/.openclaw/company/90_ops/scripts/validate_daily_digest_contract.mjs`
+- 新增下游保护：
+  - `scripts/import-daily-digest.mjs` 支持“文件路径放在参数最后”
+  - `apps/server/src/daily-digest-archive.ts` 对导入路径增加章节完整性、引用数量、首页链接、占位文案和来源计数校验
+- 新增 / 更新回归：
+  - `scripts/import-daily-digest.test.mjs`
+  - `apps/server/test/daily-digest-routes.test.ts`
+  - `/Users/ling/.openclaw/company/90_ops/scripts/validate_daily_digest_contract.test.mjs`
+  - `/Users/ling/.openclaw/company/90_ops/scripts/lib/runtime-paths.test.mjs`
+- 修复上游链路：
+  - 收紧 `validate_daily_digest_contract.mjs`
+  - 更新 `runtime-paths.mjs` 的 `MISSION_CONTROL_HOME` 默认回退路径
+  - 更新 `/Users/ling/.openclaw/cron/jobs.json` 中的日报任务提示词
+  - 同步 `docs/superpowers/specs/2026-04-11-openclaw-linux-do-daily-digest-contract.md` 镜像
+- 处置现网坏数据：
+  - 将 `/Users/ling/.openclaw/mission-control/daily-digests/2026-04-11-linux-do-morning-paper.md` 移到 `failed` 目录，避免继续展示错误晨报
+
+### 当前结果
+
+- 新链路会拒绝：
+  - 缺少 canonical frontmatter 的旧稿
+  - 只有首页链接的假引用
+  - 缺少必要章节的稿件
+  - 仍含“等待爬取和整理”等占位文案的稿件
+- 当前 2026-04-11 源稿被新校验直接拒绝，说明错误数据不会再次入档，直到上游重新生成合格稿件。

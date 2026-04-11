@@ -14,6 +14,8 @@ type DailyDigestViewProps = {
   selectedDigestDetail: DailyDigestArchiveDetail | null;
   isLoadingDigestDetail: boolean;
   digestDetailError: string | null;
+  onOpenToday: () => void;
+  onOpenSearch: (query?: string) => void;
   onSelectDigest: (digestId: string) => void;
   onRefreshDigests: () => void;
 };
@@ -22,6 +24,28 @@ type MarkdownBlock =
   | { type: "h1" | "h2" | "h3" | "p" | "blockquote"; text: string }
   | { type: "ul"; items: string[] }
   | { type: "hr" };
+
+type DigestOutlineEntry = {
+  id: string;
+  label: string;
+  level: "h2" | "h3";
+};
+
+type DailyDigestReference = {
+  id?: string;
+  title: string;
+  url: string;
+  sourceId?: string;
+  sourceLabel?: string;
+};
+
+type DailyDigestDetailWithReferences = DailyDigestArchiveDetail & {
+  references?: DailyDigestReference[];
+};
+
+function getDigestSectionId(index: number) {
+  return `digest-section-${index}`;
+}
 
 function renderInline(text: string) {
   const parts: ReactNode[] = [];
@@ -171,14 +195,56 @@ export function DailyDigestView(props: DailyDigestViewProps) {
 
   const activeDigestDetail =
     props.selectedDigestDetail?.id === props.selectedDigestId
-      ? props.selectedDigestDetail
+      ? (props.selectedDigestDetail as DailyDigestDetailWithReferences)
       : null;
   const digestBlocks = useMemo(
     () => parseMarkdown(activeDigestDetail?.markdown ?? ""),
     [activeDigestDetail?.markdown]
   );
+  const digestOutline = useMemo(
+    () =>
+      digestBlocks.flatMap((block, index) =>
+        block.type === "h2" || block.type === "h3"
+          ? [
+              {
+                id: getDigestSectionId(index),
+                label: block.text,
+                level: block.type
+              } satisfies DigestOutlineEntry
+            ]
+          : []
+      ),
+    [digestBlocks]
+  );
   const digestStatus = getDigestStatusLabel(props);
-  const isImmersiveReading = Boolean(activeDigestDetail);
+  const isImmersiveReading = Boolean(activeDigestDetail || props.selectedDigestId);
+  const primarySourceLabel =
+    activeDigestDetail?.sources[0]?.label ??
+    activeDigestDetail?.sourceLabels[0] ??
+    "晨读汇编";
+  const readingStats = activeDigestDetail
+    ? [
+        { label: "版面", value: `${Math.max(digestOutline.length, 1)} 节` },
+        { label: "来源", value: `${activeDigestDetail.sources.length} 个` },
+        { label: "主题", value: `${activeDigestDetail.keyTopics.length} 个` }
+      ]
+    : [];
+  const activeDigestIndex = props.selectedDigestId
+    ? props.digestArchives.findIndex((item) => item.id === props.selectedDigestId)
+    : -1;
+  const nextDigestCandidate =
+    activeDigestIndex >= 0
+      ? props.digestArchives[activeDigestIndex + 1] ??
+        props.digestArchives[activeDigestIndex - 1] ??
+        null
+      : null;
+  const nextDigestActionLabel =
+    activeDigestIndex >= 0 && props.digestArchives[activeDigestIndex + 1]
+      ? "继续翻下一期"
+      : "切回另一篇归档";
+  const primaryTopic = activeDigestDetail?.keyTopics[0] ?? null;
+  const primarySourceQuery = activeDigestDetail?.sourceLabels[0] ?? null;
+  const structuredReferences = activeDigestDetail?.references ?? [];
 
   const renderArchiveList = (variant: "rail" | "immersive") => (
     <div
@@ -204,6 +270,15 @@ export function DailyDigestView(props: DailyDigestViewProps) {
             </div>
             <strong>{item.title}</strong>
             <p>{item.summary}</p>
+            {item.keyTopics.length > 0 ? (
+              <div className="digest-archive-topics">
+                {item.keyTopics.slice(0, 2).map((topic) => (
+                  <span key={`${item.id}-${topic}`} className="digest-tag">
+                    {topic}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <div className="digest-card-footer">
               <span>{formatDateTimeLabel(item.publishedAt)}</span>
               <span>{item.sourceLabels.join(" / ")}</span>
@@ -240,6 +315,12 @@ export function DailyDigestView(props: DailyDigestViewProps) {
                 <p className="eyebrow">READING MODE</p>
                 <p className="panel-title">沉浸式阅读</p>
                 <p className="panel-copy">正文全宽展示，期次切换收进顶部导览栏。</p>
+                {props.selectedDigestId ? (
+                  <div className="digest-reader-rail-current">
+                    <strong>{activeDigestDetail?.editionLabel ?? "正在切换期次"}</strong>
+                    <span>{activeDigestDetail?.title ?? "正在铺开新一期正文版面。"}</span>
+                  </div>
+                ) : null}
               </div>
               <button
                 className="action-button secondary small"
@@ -313,9 +394,9 @@ export function DailyDigestView(props: DailyDigestViewProps) {
                 <div className="newspaper-masthead">
                   <div className="newspaper-nameplate">OpenClaw Morning Post</div>
                   <div className="newspaper-ledger">
-                    <span>Linux.do 晨读汇编</span>
+                    <span>{primarySourceLabel} 晨读汇编</span>
                     <span>08:00 自动归档</span>
-                    <span>长期可翻阅</span>
+                    <span>{Math.max(digestOutline.length, 1)} 个版面</span>
                   </div>
                 </div>
                 <div className="newspaper-date-row">
@@ -347,6 +428,41 @@ export function DailyDigestView(props: DailyDigestViewProps) {
               <div className="newspaper-content">
                 <div className="newspaper-sidebar">
                   <section className="newspaper-note">
+                    <p className="newspaper-note-title">阅读提示</p>
+                    <div className="newspaper-note-grid">
+                      {readingStats.map((item) => (
+                        <div key={item.label} className="newspaper-note-stat">
+                          <span>{item.label}</span>
+                          <strong>{item.value}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="newspaper-note">
+                    <p className="newspaper-note-title">版面导览</p>
+                    {digestOutline.length > 0 ? (
+                      <div className="newspaper-outline">
+                        {digestOutline.map((entry) => (
+                          <a
+                            key={entry.id}
+                            className={`newspaper-outline-link ${
+                              entry.level === "h3" ? "is-sub" : ""
+                            }`}
+                            href={`#${entry.id}`}
+                          >
+                            {entry.label}
+                          </a>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="newspaper-note-copy">
+                        当前正文没有拆出小节标题，可以直接顺读整篇晨报。
+                      </p>
+                    )}
+                  </section>
+
+                  <section className="newspaper-note">
                     <p className="newspaper-note-title">来源</p>
                     <div className="digest-tag-list">
                       {activeDigestDetail.sources.map((source) => (
@@ -357,6 +473,37 @@ export function DailyDigestView(props: DailyDigestViewProps) {
                       ))}
                     </div>
                   </section>
+
+                  {structuredReferences.length > 0 ? (
+                    <section className="newspaper-note">
+                      <p className="newspaper-note-title">原文跳转</p>
+                      <div className="newspaper-reference-list">
+                        {structuredReferences.map((reference) => (
+                          <a
+                            key={reference.id ?? reference.url}
+                            className="newspaper-reference-card"
+                            href={reference.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <strong className="newspaper-reference-title">
+                              {reference.title}
+                            </strong>
+                            <div className="newspaper-reference-meta">
+                              {reference.sourceLabel || reference.sourceId ? (
+                                <span className="newspaper-reference-source">
+                                  {reference.sourceLabel ?? reference.sourceId}
+                                </span>
+                              ) : null}
+                              <span className="newspaper-reference-callout">
+                                打开原帖
+                              </span>
+                            </div>
+                          </a>
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
 
                   <section className="newspaper-note">
                     <p className="newspaper-note-title">主题线索</p>
@@ -406,6 +553,11 @@ export function DailyDigestView(props: DailyDigestViewProps) {
                     return (
                       <Tag
                         key={`${block.type}-${index}`}
+                        id={
+                          block.type === "h2" || block.type === "h3"
+                            ? getDigestSectionId(index)
+                            : undefined
+                        }
                         className={`digest-block digest-block-${block.type}`}
                       >
                         {renderInline(block.text)}
@@ -414,6 +566,51 @@ export function DailyDigestView(props: DailyDigestViewProps) {
                   })}
                 </div>
               </div>
+
+              <section className="detail-action-band detail-action-band--direct digest-next-step-band">
+                <div className="detail-action-lead">
+                  <strong>读完下一步</strong>
+                  <p>
+                    正文读完后，直接继续翻下一期、带着当前主题去检索，或者回到今日头版重新安排阅读顺序。
+                  </p>
+                </div>
+                <div className="detail-action-buttons">
+                  {nextDigestCandidate ? (
+                    <button
+                      className="action-button primary small"
+                      onClick={() => props.onSelectDigest(nextDigestCandidate.id)}
+                      type="button"
+                    >
+                      {nextDigestActionLabel}
+                    </button>
+                  ) : null}
+                  {primaryTopic ? (
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => props.onOpenSearch(primaryTopic)}
+                      type="button"
+                    >
+                      按主题继续检索
+                    </button>
+                  ) : null}
+                  {primarySourceQuery ? (
+                    <button
+                      className="action-button secondary small"
+                      onClick={() => props.onOpenSearch(primarySourceQuery)}
+                      type="button"
+                    >
+                      按来源继续检索
+                    </button>
+                  ) : null}
+                  <button
+                    className="action-button ghost small"
+                    onClick={props.onOpenToday}
+                    type="button"
+                  >
+                    回到今日头版
+                  </button>
+                </div>
+              </section>
             </>
           ) : (
             <div className="empty-note">先从左侧选择一期日报归档。</div>

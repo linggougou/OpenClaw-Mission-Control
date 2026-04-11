@@ -51,6 +51,7 @@ sourceLabels: linux.do
 keyTopics: 主题 A | 主题 B | 主题 C
 dateline: 上海 · 周四晨报
 sources: [{"id":"linux.do","label":"linux.do","itemCount":12}]
+references: [{"id":"linux-do-topic-1","title":"帖子标题 1","url":"https://linux.do/t/123456","sourceId":"linux.do","sourceLabel":"linux.do"},{"id":"linux-do-topic-2","title":"帖子标题 2","url":"https://linux.do/t/234567","sourceId":"linux.do","sourceLabel":"linux.do"}]
 ---
 ```
 
@@ -59,7 +60,9 @@ sources: [{"id":"linux.do","label":"linux.do","itemCount":12}]
 - `sourceLabels` 用 `|` 分隔。
 - `keyTopics` 用 `|` 分隔。
 - `sources` 必须是一行 JSON。
+- `references` 建议是一行 JSON，每一项都应给出真实原帖 URL。
 - `readingTimeMinutes` 必须是正整数。
+- `references` 用于 `myOpenclaw` 的结构化原文跳转展示；如果暂时无法提供，也至少要在 Markdown 的“原文线索”章节里写成 Markdown 链接。
 
 ## Markdown 正文结构
 
@@ -97,8 +100,8 @@ sources: [{"id":"linux.do","label":"linux.do","itemCount":12}]
 
 ## 原文线索
 
-- 帖子标题或主题线索
-- 帖子标题或主题线索
+- [帖子标题或主题线索](https://linux.do/t/123456)
+- [帖子标题或主题线索](https://linux.do/t/234567)
 ```
 
 ## 成功条件

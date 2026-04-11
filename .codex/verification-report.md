@@ -193,6 +193,132 @@ corepack pnpm typecheck
 - 还未实现“原始抓取结果仅保留 7 天”的清理任务。
 - 日报视图暂未补组件级或 E2E 自动化测试；下一阶段建议在接入真实抓取前补一条“刷新同一期仍会重拉详情”的前端回归。
 
+## 日报原帖链接闭环审查（2026-04-10 10:55:00 +0800）
+
+### 审查范围
+
+- `packages/shared/src/index.ts`
+- `apps/server/src/daily-digest-archive.ts`
+- `scripts/import-daily-digest.mjs`
+- `apps/server/test/daily-digest-routes.test.ts`
+- `apps/web/src/App.tsx`
+- `apps/web/src/views/daily-digest-view.tsx`
+- `apps/web/src/styles.css`
+- `apps/web/e2e/console.spec.ts`
+- `docs/superpowers/specs/2026-04-08-daily-digest-import-design.md`
+- `docs/superpowers/specs/2026-04-08-openclaw-linux-do-daily-digest-cron.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“原帖跳转、老归档兼容、导入透传、阅读页展示、测试回归”的目标。
+- 原始意图覆盖：已回答“链接应该在哪里加”这个问题，并把 `myOpenclaw` 侧接收端闭环补齐。
+- 交付物映射：
+  - 上下文摘要：`.codex/context-summary-daily-digest-link-bridge.md`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：93/100**
+  - 共享契约、服务端归档、导入脚本与阅读页命名已统一为 `references`。
+  - 同时保留了对旧 `originalPosts` frontmatter 的兼容读取，降低了历史数据迁移成本。
+- **测试覆盖：91/100**
+  - 服务端覆盖 frontmatter 读取、Markdown 回退提取、导入写回。
+  - Web E2E 覆盖原文跳转入口的可见性与 href。
+- **规范遵循：94/100**
+  - 继续沿用 Zod、Fastify、React、Playwright 和现有赛博报馆样式体系，没有引入旁路实现。
+
+### 战略维度评分
+
+- **需求匹配：95/100**
+  - 现在已经明确：`openclaw` 负责产出可跳转原帖链接，`myOpenclaw` 负责接收、归档、展示与回读。
+- **架构一致：94/100**
+  - `myOpenclaw` 仍然只做“个人日报与知识中枢”，没有把抓取或调度重新拉回仓库内。
+- **风险评估：88/100**
+  - 主要剩余风险在仓库外：`openclaw` 代码仓库当前不在本机，暂无法直接把 `references` 输出能力一并落到抓取侧。
+
+### 综合评分
+
+- **93/100**
+- **建议：通过**
+
+判定理由：
+
+- 本仓库内与“日报原帖跳转”相关的接收端链路已经闭环。
+- 老归档即使没有 `references`，只要在 Markdown 的“原文线索 / 原帖链接 / 延伸阅读”段落中使用链接写法，也能被兼容提取。
+- 阅读页已具备结构化“原文跳转”展示区，并通过 E2E 回归验证。
+- 当前唯一未闭环部分在仓库外部：`openclaw` 真实抓取生成器尚未同机可改，只能通过已更新的协议文档对接。
+
+### 本地验证结果
+
+#### 1. 共享包构建
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/shared build
+```
+
+结果：通过
+
+#### 2. 服务端日报回归
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/server exec tsx --test test/daily-digest-routes.test.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `daily-digest 路由返回指定归档正文`
+- `daily-digest 详情会从 Markdown 回退原帖链接`
+- `daily-digest 导入路由会写入归档文件并可被读取`
+
+#### 3. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 4. Web E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过（6/6）
+
+#### 5. 整仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+### 剩余风险与补偿计划
+
+- `openclaw` 真实源码仓库当前不在本机，无法在同一轮直接把抓取生成器改为输出 `references`。
+- 已通过以下文档把对接契约落档：
+  - `docs/superpowers/specs/2026-04-08-daily-digest-import-design.md`
+  - `docs/superpowers/specs/2026-04-08-openclaw-linux-do-daily-digest-cron.md`
+- 若后续拿到 `openclaw` 仓库，应优先补两项：
+  - 在日报 frontmatter 中输出 `references`
+  - 至少保证 Markdown 的“原文线索”段落使用 `[标题](url)` 写法作为兼容兜底
+
 - 说明当前仓库已恢复到可持续开发状态，剩余问题更多集中在 `server` 路由职责过宽和跨层契约重复，而不是全局类型检查阻断。
 
 ### 3. 入口与构建相关测试
@@ -1553,3 +1679,708 @@ corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
 
 - `App.tsx` 仍保留大量 legacy 控制台状态和 hook；后续建议继续做“根组件瘦身”，把未对主产品生效的状态域逐步下线。
 - 当前“全屏”是相对主舞台全宽，而不是浏览器原生阅读模式；如果后续还要更强的沉浸感，可再加隐藏顶栏/浏览器级阅读模式切换。
+
+## 根组件瘦身复核（2026-04-09 23:06:41 +0800）
+
+### 审查范围
+
+- `apps/web/src/App.tsx`
+- `apps/web/src/hooks/use-memory-console.ts`
+- `apps/web/src/views/console-stage-view.tsx`
+- `apps/web/src/console-shell.tsx`
+- `apps/web/src/console-topbar-actions.tsx`
+- `apps/web/e2e/console.spec.ts`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“继续瘦身、把根组件切回阅读产品根节点”的本轮目标。
+- 原始意图覆盖：已覆盖根组件状态收缩、memory 加载入口对齐、顶栏刷新行为收口与正式视图持续稳定。
+- 交付物映射：
+  - 代码：`App.tsx`、`use-memory-console.ts`
+  - 测试：`apps/web/e2e/console.spec.ts`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：96/100**
+  - `App.tsx` 从超大控制台装配层缩成阅读中枢根节点，职责明显更清晰。
+  - `useMemoryConsole` 的自动加载与当前正式视图对齐，减少了旧入口牵引。
+- **测试覆盖：94/100**
+  - 阅读主路径 E2E 4 条继续通过。
+  - 全仓类型检查通过，确保根组件瘦身没有破坏其它包。
+- **规范遵循：95/100**
+  - 延续既有架构与数据访问层，不额外造新的 facade 或 store。
+
+### 战略维度评分
+
+- **需求匹配：97/100**
+  - 用户希望继续瘦身，这一轮已经把最关键的根装配层收下来了。
+- **架构一致：95/100**
+  - 现在不只是页面看起来像阅读产品，根组件本身也按阅读产品组织。
+- **风险评估：90/100**
+  - 剩余风险主要转移到“legacy 文件仍在仓库中保留”，而不是主应用仍然依赖它们。
+
+### 综合评分
+
+- **95/100**
+- **建议：通过**
+
+判定理由：
+
+- `App.tsx` 的结构性复杂度已经显著下降，根节点不再承载整个旧控制台的运行模型。
+- 这一步为后续继续隔离 `command-deck / queue / agents / team` 等 legacy 视图创造了更干净的切入口。
+- 用户当前真正使用的阅读主路径在验证中保持稳定。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `packages/shared typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/web typecheck: Done`
+- `apps/memory-hub typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- `useMemoryConsole.ts` 仍保留较多 promotion / agent memory 旧状态与方法；后续可继续拆成更轻的“阅读搜索 hook”和单独 legacy hook。
+- `command-deck-view.tsx`、`queue-view.tsx`、`team-console-view.tsx` 等 legacy 视图文件仍在仓库中，建议下一轮做真正的 legacy 隔离目录或独立入口收口。
+
+## legacy 物理隔离复核（2026-04-09 23:25:55 +0800）
+
+### 审查范围
+
+- `apps/web/src/legacy/README.md`
+- `apps/web/src/legacy/views/*`
+- `apps/web/src/legacy/hooks/*`
+- `apps/web/src/App.tsx`
+- `apps/web/src/hooks/use-memory-console.ts`
+- `apps/web/e2e/console.spec.ts`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“继续执行，把 legacy 模块从主目录隔离出去”的本轮目标。
+- 原始意图覆盖：已覆盖旧视图迁移、旧 hooks 迁移、目录边界说明与验证。
+- 交付物映射：
+  - 代码迁移：`apps/web/src/legacy/views/*`、`apps/web/src/legacy/hooks/*`
+  - 说明文档：`apps/web/src/legacy/README.md`
+  - 主路径保障：`App.tsx`、`use-memory-console.ts`
+  - 测试：`apps/web/e2e/console.spec.ts`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：95/100**
+  - 通过目录物理隔离，主产品与 legacy 模块边界比之前清楚很多。
+  - 迁移过程中保持 legacy 文件原实现不变，降低了行为回归风险。
+- **测试覆盖：94/100**
+  - `apps/web` 类型检查通过。
+  - 阅读主路径 E2E 继续全绿。
+  - 全仓类型检查通过。
+- **规范遵循：96/100**
+  - 迁移、说明和验证都已同步留痕。
+  - 未引入新框架，也未把 legacy 重新接回主产品。
+
+### 战略维度评分
+
+- **需求匹配：96/100**
+  - 主目录现在更接近“只看就知道怎么用”的结构。
+- **架构一致：95/100**
+  - 继根组件瘦身之后，本轮目录结构也与“阅读中枢优先”一致。
+- **风险评估：91/100**
+  - 当前剩余风险主要是 legacy 文件虽然已隔离，但尚未真正删除。
+
+### 综合评分
+
+- **95/100**
+- **建议：通过**
+
+判定理由：
+
+- 当前 `apps/web/src/` 顶层结构已经明显清爽，用户主线与历史实现不再混放。
+- 正式产品路径在迁移后仍保持稳定。
+- 这一步为下一轮做“无引用 legacy 删除”提供了非常明确的基础。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `packages/shared typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/web typecheck: Done`
+- `apps/memory-hub typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- `console-types.ts`、`console-helpers.ts` 里仍有不少 legacy 类型与辅助逻辑；后续可以继续按“正式产品使用 / legacy 使用”拆分。
+- 下一轮最适合做“无引用 legacy 文件删除清单”，优先删掉已经完全脱离主产品且没有复用价值的模块。
+
+## legacy 真删除与公共边界收紧复核（2026-04-10 00:02:13 +0800）
+
+### 审查范围
+
+- `apps/web/src/console-types.ts`
+- `apps/web/src/console-helpers.ts`
+- `apps/web/src/hooks/use-memory-console.ts`
+- `apps/web/src/legacy/README.md`
+- `apps/web/e2e/console.spec.ts`
+- `apps/web/e2e/console-fixtures.ts`
+- `.codex/context-summary-reading-hub-legacy-prune.md`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“删除无引用 legacy 文件 + 收紧正式产品公共边界”的本轮目标。
+- 原始意图覆盖：已覆盖 legacy 真删除、hook 收瘦、helper 收瘦、类型出口收瘦与验证。
+- 交付物映射：
+  - 删除：旧控制台 `views/*` 与 `hooks/*`
+  - 类型边界：`apps/web/src/console-types.ts`
+  - 工具边界：`apps/web/src/console-helpers.ts`
+  - 检索 hook：`apps/web/src/hooks/use-memory-console.ts`
+  - 说明文档：`apps/web/src/legacy/README.md`
+  - 上下文留痕：`.codex/context-summary-reading-hub-legacy-prune.md`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：97/100**
+  - `console-helpers.ts` 从 940 行收缩到 25 行，只保留正式产品真实使用的函数。
+  - `console-types.ts` 从 503 行收缩到 139 行，去掉旧 `ViewKey` 与大段旧控制台类型噪音。
+  - `use-memory-console.ts` 从 426 行收缩到 138 行，职责与产品范围重新对齐。
+- **测试覆盖：95/100**
+  - `apps/web` 类型检查通过。
+  - 阅读中枢 E2E 4 条主链路继续通过。
+  - 全仓类型检查通过。
+- **规范遵循：96/100**
+  - 本轮改动、上下文摘要、操作记录和验证报告都已写回项目内 `.codex/`。
+  - 删除边界清晰，没有把旧模块换路径后继续偷偷保留在主工作树。
+
+### 战略维度评分
+
+- **需求匹配：97/100**
+  - 代码结构更直接反映“myOpenclaw = 个人日报与知识中枢”。
+- **架构一致：96/100**
+  - 正式产品入口与共享边界都围绕 `今日 / 归档 / 检索 / 接入与系统` 收敛。
+- **风险评估：92/100**
+  - 当前主要剩余风险已经不再是 legacy 主树污染，而是 `api.ts` 里仍保留部分旧控制台接口定义，后续可继续按引用链缩减。
+
+### 综合评分
+
+- **96/100**
+- **建议：通过**
+
+判定理由：
+
+- 本轮不是表层整理，而是真正删除了已无引用的旧控制台实现。
+- 正式产品共享边界已经明显变薄，后续继续开发每日阅读时心智负担会小很多。
+- 新旧边界变化已经通过 fresh 验证确认，没有破坏当前阅读主链路。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `packages/shared typecheck: Done`
+- `apps/memory-hub typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/web typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- `apps/web/src/api.ts` 仍保留一些当前正式产品未直接消费的旧控制台接口封装；下一轮可按真实引用链继续缩减。
+- `.codex/` 中的历史上下文摘要和旧验证报告仍会提到已删除的 legacy 文件，这是预期留痕，不是运行时代码风险。
+
+## API 门面收瘦复核（2026-04-10 08:54:21 +0800）
+
+### 审查范围
+
+- `apps/web/src/api.ts`
+- `apps/web/src/App.tsx`
+- `apps/web/src/hooks/use-memory-console.ts`
+- `apps/web/e2e/console.spec.ts`
+- `.codex/context-summary-reading-hub-api-prune.md`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“继续收瘦阅读中枢公共边界”的本轮目标。
+- 原始意图覆盖：已覆盖真实调用方核查、API 导出裁剪、schema 导入裁剪与验证。
+- 交付物映射：
+  - API 门面：`apps/web/src/api.ts`
+  - 调用方证据：`apps/web/src/App.tsx`、`apps/web/src/hooks/use-memory-console.ts`
+  - 验证路径：`apps/web/e2e/console.spec.ts`
+  - 上下文摘要：`.codex/context-summary-reading-hub-api-prune.md`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：97/100**
+  - `api.ts` 从旧控制台全集门面收缩为日报与 memory 检索最小集合，文件复杂度明显下降。
+  - 保留 `fetchJson()` 和 `buildQueryString()`，没有牺牲统一错误处理与 schema 校验能力。
+- **测试覆盖：95/100**
+  - Web 类型检查通过。
+  - 阅读中枢 E2E 4 条主链路通过。
+  - 全仓类型检查通过。
+- **规范遵循：96/100**
+  - 本轮上下文摘要、操作记录和验证报告都已补齐。
+  - 删除动作建立在真实调用方核查基础上，不是拍脑袋裁剪。
+
+### 战略维度评分
+
+- **需求匹配：97/100**
+  - `api.ts` 现在终于与“myOpenclaw = 个人日报与知识中枢”的产品范围一致。
+- **架构一致：96/100**
+  - 继视图、类型、hook 收瘦后，数据访问边界也完成同步收口。
+- **风险评估：93/100**
+  - 当前剩余风险主要变成“历史留痕文件仍提及旧控制台路径”，而不是运行时代码继续依赖旧控制台 API。
+
+### 综合评分
+
+- **96/100**
+- **建议：通过**
+
+判定理由：
+
+- 本轮裁剪不是表面整理，而是把正式产品真实调用链一路收到了 API 门面层。
+- 删除后依然保留统一请求模板和 schema 校验，收益明显且风险可控。
+- fresh 验证已证明阅读主链路和全仓类型状态都保持稳定。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `packages/shared typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/memory-hub typecheck: Done`
+- `apps/web typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- 当前前端运行时代码的主边界已经很瘦，下一轮更适合把注意力转到页面交互细节与阅读体验优化，而不是继续大面积删文件。
+- `.codex/` 历史留痕文档中仍会提及已删除模块，这是预期审计记录，不是代码风险。
+
+## 阅读中枢编辑台聚焦复核（2026-04-10 12:45:26 +0800）
+
+### 审查范围
+
+- `apps/web/src/views/today-reading-view.tsx`
+- `apps/web/src/views/daily-digest-view.tsx`
+- `apps/web/src/styles.css`
+- `apps/web/e2e/console.spec.ts`
+- `packages/shared/src/index.ts`
+- `.codex/context-summary-reading-hub-editorial-focus.md`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“继续优化每日阅读体验”的本轮目标。
+- 原始意图覆盖：已覆盖首页重点聚焦、详情页版面导览、沉浸态稳定性与测试补强。
+- 交付物映射：
+  - 首页：`apps/web/src/views/today-reading-view.tsx`
+  - 详情页：`apps/web/src/views/daily-digest-view.tsx`
+  - 样式：`apps/web/src/styles.css`
+  - 验证：`apps/web/e2e/console.spec.ts`
+  - 字段依据：`packages/shared/src/index.ts`
+  - 上下文摘要：`.codex/context-summary-reading-hub-editorial-focus.md`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：96/100**
+  - 今日页通过派生聚合把“主题热区”和“来源分布”补出来，首页重点更清楚。
+  - 归档详情用现有 markdown 解析结果直接生成导览，没有额外引入新状态层。
+  - 沉浸式判定修正后，期次切换体验更稳定。
+- **测试覆盖：95/100**
+  - Web 类型检查通过。
+  - 阅读主路径 E2E 4 条用例继续通过，并且新增了首页/归档导览断言。
+  - 全仓类型检查通过。
+- **规范遵循：96/100**
+  - 保持了既有赛博朋克报纸视觉语言，没有另起一套视觉系统。
+  - 本轮上下文摘要、操作日志与验证报告已同步补齐。
+
+### 战略维度评分
+
+- **需求匹配：97/100**
+  - 更符合“每日阅读优先”的产品定位，用户一打开就能知道今天先读什么、往哪继续看。
+- **架构一致：95/100**
+  - 优化集中在视图和样式层，没有把已收瘦的类型、API、hook 边界重新做重。
+- **风险评估：93/100**
+  - 当前主要风险已经转向“视觉层继续迭代时要控制信息密度”，运行时代码风险较低。
+
+### 综合评分
+
+- **96/100**
+- **建议：通过**
+
+判定理由：
+
+- 本轮不是单纯换皮，而是明显提升了首页与详情页的阅读组织能力。
+- 体验增强建立在现有字段和现有结构上，收益大、风险低。
+- fresh 验证已经证明正式阅读主链路保持稳定。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `4 passed`
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `packages/shared typecheck: Done`
+- `apps/memory-hub typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/web typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- 当前首页与详情页已经更聚焦，下一轮更适合继续补“阅读完成后如何回到检索 / 归档”的流转细节，而不是再大改主结构。
+- 样式新增较多，后续若继续精修视觉，建议优先做小步局部回归，避免一次性大改 `styles.css`。
+
+## 阅读后流转复核（2026-04-10 12:58:09 +0800）
+
+### 审查范围
+
+- `apps/web/src/App.tsx`
+- `apps/web/src/views/console-stage-view.tsx`
+- `apps/web/src/views/daily-digest-view.tsx`
+- `apps/web/src/styles.css`
+- `apps/web/e2e/console.spec.ts`
+- `.codex/context-summary-reading-hub-post-reading-flow.md`
+- `.codex/operations-log.md`
+
+### 审查清单
+
+- 需求字段完整性：已覆盖“读完之后如何自然流转”的本轮目标。
+- 原始意图覆盖：已覆盖详情页动作带、检索联动、回到今日与继续翻归档。
+- 交付物映射：
+  - 顶层流转：`apps/web/src/App.tsx`
+  - 舞台回调：`apps/web/src/views/console-stage-view.tsx`
+  - 详情动作：`apps/web/src/views/daily-digest-view.tsx`
+  - 样式：`apps/web/src/styles.css`
+  - 验证：`apps/web/e2e/console.spec.ts`
+  - 上下文摘要：`.codex/context-summary-reading-hub-post-reading-flow.md`
+  - 操作记录：`.codex/operations-log.md`
+  - 审查报告：`.codex/verification-report.md`
+- 依赖与风险评估：已完成。
+- 审查结论留痕：已完成。
+
+### 技术维度评分
+
+- **代码质量：96/100**
+  - 阅读后的后续动作被收进根状态驱动链路，边界清晰。
+  - 详情页新增动作完全基于已有日报字段派生，不引入额外状态复杂度。
+  - “按主题继续检索”与“按来源继续检索”都直接落到现有搜索页，复用性好。
+- **测试覆盖：96/100**
+  - Web 类型检查通过。
+  - 阅读主路径 E2E 从 4 条增至 5 条，并新增了带 query 的检索跳转验证。
+  - 全仓类型检查通过。
+- **规范遵循：96/100**
+  - 沿用既有回调分发和样式结构，没有引入新的导航层。
+  - 本轮上下文摘要、操作日志与验证报告均已补齐。
+
+### 战略维度评分
+
+- **需求匹配：97/100**
+  - 用户现在读完一篇日报后，不需要再自己找出口，产品会直接给出后续动作。
+- **架构一致：95/100**
+  - 流转建立在已经收瘦的 API / hook / 类型边界之上，没有把系统重新做重。
+- **风险评估：93/100**
+  - 当前主要风险已经从“结构不清楚”转成“后续可继续打磨动作文案和优先级”，运行态风险较低。
+
+### 综合评分
+
+- **96/100**
+- **建议：通过**
+
+判定理由：
+
+- 本轮补的是阅读主链路里最自然、也最容易被忽视的一环。
+- 实现既复用了已有结构，又通过新 E2E 用例把核心跳转链证明了。
+- fresh 验证表明正式阅读体验和全仓类型状态都保持稳定。
+
+### 本地验证结果
+
+#### 1. Web 类型检查
+
+命令：
+
+```bash
+corepack pnpm --filter @openclaw-mission-control/web typecheck
+```
+
+结果：通过
+
+#### 2. 阅读主路径 E2E
+
+命令：
+
+```bash
+corepack pnpm exec playwright test apps/web/e2e/console.spec.ts
+```
+
+结果：通过
+
+关键信息：
+
+- `5 passed`
+
+#### 3. 全仓类型检查
+
+命令：
+
+```bash
+corepack pnpm typecheck
+```
+
+结果：通过
+
+关键信息：
+
+- `packages/shared typecheck: Done`
+- `apps/server typecheck: Done`
+- `apps/memory-hub typecheck: Done`
+- `apps/web typecheck: Done`
+
+### 剩余风险与补偿计划
+
+- 当前阅读前后链路已经更完整，下一轮最适合继续打磨“检索结果回到归档后的上下文保持”，让从搜索回读也同样顺手。
+- 样式层已经逐渐形成阅读产品专属区块，后续如果继续增动作，优先在既有动作带里扩展，避免重新分散到多个角落。
+
+## 日报生产链路修复审查（2026-04-11 11:08:00 +0800）
+
+### 审查范围
+
+- `scripts/import-daily-digest.mjs`
+- `scripts/import-daily-digest.test.mjs`
+- `apps/server/src/daily-digest-archive.ts`
+- `apps/server/test/daily-digest-routes.test.ts`
+- `/Users/ling/.openclaw/company/90_ops/scripts/validate_daily_digest_contract.mjs`
+- `/Users/ling/.openclaw/company/90_ops/scripts/validate_daily_digest_contract.test.mjs`
+- `/Users/ling/.openclaw/company/90_ops/scripts/lib/runtime-paths.mjs`
+- `/Users/ling/.openclaw/company/90_ops/scripts/lib/runtime-paths.test.mjs`
+- `/Users/ling/.openclaw/cron/jobs.json`
+- `/Users/ling/.openclaw/docs/superpowers/specs/2026-04-11-openclaw-linux-do-daily-digest-contract.md`
+- `/Users/ling/.openclaw/workspace/docs/superpowers/specs/2026-04-11-openclaw-linux-do-daily-digest-contract.md`
+
+### 技术维度评分
+
+- **代码质量：93/100**
+  - 上游和下游契约已重新对齐，错误路径被显式挡住，不再依赖“生成器刚好写对”。
+- **测试覆盖：92/100**
+  - 已覆盖导入脚本参数顺序、上游合同校验、服务端 inbox 吸收与坏稿转 failed。
+- **规范遵循：92/100**
+  - 继续沿用现有 node:test、tsx、Fastify 和 `.codex` 留痕方式，没有引入旁路脚本体系。
+
+### 战略维度评分
+
+- **需求匹配：95/100**
+  - 本轮直接解决“生产链路完成”和“当前数据不对”两个核心问题中的工程部分。
+- **架构一致：94/100**
+  - 继续保持 `openclaw` 负责生成与校验，`myOpenclaw` 负责导入、归档与展示。
+- **风险评估：88/100**
+  - 当前剩余风险不再是链路会吞坏数据，而是今天这份坏源稿还需要重新生成合格版本。
+
+### 综合评分
+
+- **93/100**
+- **建议：通过**
+
+### 本地验证结果
+
+1. `node --test /Users/ling/.openclaw/company/90_ops/scripts/lib/runtime-paths.test.mjs /Users/ling/.openclaw/company/90_ops/scripts/validate_daily_digest_contract.test.mjs`
+   - 结果：通过（`9/9`）
+2. `node --test /Users/ling/codeHome/A_OpenClaw/myOpenclaw/scripts/import-daily-digest.test.mjs`
+   - 结果：通过（`1/1`）
+3. `corepack pnpm --filter @openclaw-mission-control/server exec tsx --test test/daily-digest-routes.test.ts`
+   - 结果：通过（`7/7`）
+4. `corepack pnpm typecheck`
+   - 结果：通过
+5. `node /Users/ling/.openclaw/workspace/company/90_ops/scripts/validate_daily_digest_contract.mjs /Users/ling/.openclaw/workspace/reports/daily-digests-src/2026-04-11-linux-do-morning-paper.md`
+   - 结果：失败，错误为 `id 字段缺失。`
+   - 说明：当前坏源稿会被新合同拒绝，证明拦截生效。
+
+### 剩余风险与补偿计划
+
+- 当前 2026-04-11 源稿仍保留在 workspace 中，等待按新合同重新生成。
+- 当前 2026-04-11 错误归档已经移出展示目录；下一步应手工或自动重跑一次晨报生成任务，补回今天的正确归档。

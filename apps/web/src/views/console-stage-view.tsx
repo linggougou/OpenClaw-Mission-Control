@@ -35,6 +35,8 @@ type ConsoleStageViewProps = {
   isSearchingMemory: boolean;
   memorySearchError: string | null;
   onOpenArchive: () => void;
+  onOpenToday: () => void;
+  onOpenSearch: (query?: string) => void;
   onSelectDigest: (digestId: string) => void;
   onRefreshDigests: () => void;
   onRefreshDocsMemory: () => void;
@@ -109,6 +111,8 @@ export function ConsoleStageView(props: ConsoleStageViewProps) {
             selectedDigestDetail={props.selectedDigestDetail}
             isLoadingDigestDetail={props.isLoadingDigestDetail}
             digestDetailError={props.digestDetailError}
+            onOpenToday={props.onOpenToday}
+            onOpenSearch={props.onOpenSearch}
             onSelectDigest={props.onSelectDigest}
             onRefreshDigests={props.onRefreshDigests}
           />

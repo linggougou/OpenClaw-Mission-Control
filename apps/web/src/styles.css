@@ -2132,6 +2132,25 @@ code {
   align-items: center;
 }
 
+.digest-reader-rail-current {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.digest-reader-rail-current strong {
+  color: #f0e3d2;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.digest-reader-rail-current span {
+  color: #6f614f;
+  line-height: 1.5;
+}
+
 .digest-archive-list {
   display: grid;
   gap: 12px;
@@ -2212,6 +2231,12 @@ code {
   line-height: 1.55;
 }
 
+.digest-archive-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .newspaper-shell {
   border-radius: 28px;
   border-color: rgba(52, 39, 28, 0.12);
@@ -2225,6 +2250,12 @@ code {
 .newspaper-shell.is-immersive {
   min-height: calc(100vh - 20rem);
   padding: clamp(22px, 3vw, 38px);
+}
+
+.digest-next-step-band {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(52, 39, 28, 0.12);
 }
 
 .newspaper-header {
@@ -2300,6 +2331,111 @@ code {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #694f37;
+}
+
+.newspaper-note-copy {
+  margin: 0;
+  color: #645648;
+  line-height: 1.6;
+}
+
+.newspaper-note-grid,
+.newspaper-outline {
+  display: grid;
+  gap: 10px;
+}
+
+.newspaper-note-stat {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(52, 39, 28, 0.1);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.52);
+}
+
+.newspaper-note-stat span {
+  color: #755f45;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.newspaper-note-stat strong {
+  color: #2f241b;
+  line-height: 1.4;
+}
+
+.newspaper-outline-link {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid rgba(52, 39, 28, 0.1);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.56);
+  color: #3e3125;
+  text-decoration: none;
+  line-height: 1.5;
+  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+
+.newspaper-outline-link.is-sub {
+  margin-left: 12px;
+}
+
+.newspaper-outline-link:hover {
+  transform: translateY(-1px);
+  border-color: rgba(88, 66, 43, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.newspaper-reference-list {
+  display: grid;
+  gap: 8px;
+}
+
+.newspaper-reference-card {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid rgba(52, 39, 28, 0.15);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.58);
+  color: #2f241b;
+  text-decoration: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.newspaper-reference-card:hover {
+  border-color: rgba(94, 70, 44, 0.9);
+  box-shadow: 0 6px 18px rgba(20, 10, 6, 0.18);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.newspaper-reference-title {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.newspaper-reference-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #755f45;
+}
+
+.newspaper-reference-source {
+  font-weight: 700;
+}
+
+.newspaper-reference-callout {
+  color: #3f2a1f;
+  font-weight: 800;
 }
 
 .digest-tag-list {
@@ -3121,6 +3257,12 @@ code {
   color: #f5fffb;
 }
 
+.app-shell[data-console-theme="cyberpunk"] .digest-archive-topics .digest-tag {
+  border-color: rgba(255, 67, 163, 0.14);
+  background: rgba(255, 67, 163, 0.08);
+  color: #ffd3ea;
+}
+
 .app-shell[data-console-theme="cyberpunk"] .newspaper-shell[data-digest-style="cyber-gazette"] {
   background:
     radial-gradient(circle at top left, rgba(255, 67, 163, 0.12), transparent 12rem),
@@ -3137,6 +3279,25 @@ code {
     inset 0 0 0 1px rgba(255, 67, 163, 0.05),
     0 26px 56px rgba(0, 0, 0, 0.32),
     0 0 36px rgba(255, 67, 163, 0.1);
+}
+
+.app-shell[data-console-theme="cyberpunk"] .digest-next-step-band {
+  border-top: 1px solid rgba(0, 255, 214, 0.14);
+}
+
+.app-shell[data-console-theme="cyberpunk"] .digest-next-step-band .detail-action-lead {
+  border: 1px solid rgba(255, 67, 163, 0.16);
+  background:
+    linear-gradient(180deg, rgba(255, 67, 163, 0.08), rgba(4, 10, 20, 0.78)),
+    rgba(5, 10, 19, 0.88);
+}
+
+.app-shell[data-console-theme="cyberpunk"] .digest-next-step-band .detail-action-lead strong {
+  color: #fff4fb;
+}
+
+.app-shell[data-console-theme="cyberpunk"] .digest-next-step-band .detail-action-lead p {
+  color: var(--color-subtle);
 }
 
 .app-shell[data-console-theme="cyberpunk"] .newspaper-header {
@@ -3202,8 +3363,61 @@ code {
   background: rgba(255, 67, 163, 0.05);
 }
 
+.app-shell[data-console-theme="cyberpunk"] .newspaper-reference-card {
+  border-color: rgba(0, 255, 214, 0.18);
+  background: rgba(4, 6, 12, 0.8);
+  color: #f6f7ff;
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-reference-card:hover {
+  border-color: rgba(255, 122, 255, 0.8);
+  box-shadow: 0 9px 28px rgba(255, 122, 255, 0.25);
+  background: rgba(15, 6, 20, 0.95);
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-reference-meta {
+  color: rgba(255, 255, 255, 0.8);
+}
+
 .app-shell[data-console-theme="cyberpunk"] .digest-markdown-flow {
   max-width: 54rem;
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-note-copy,
+.app-shell[data-console-theme="cyberpunk"] .digest-reader-rail-current span {
+  color: var(--color-subtle);
+}
+
+.app-shell[data-console-theme="cyberpunk"] .digest-reader-rail-current strong,
+.app-shell[data-console-theme="cyberpunk"] .reading-feature-kicker {
+  color: #ff93ca;
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-note-stat,
+.app-shell[data-console-theme="cyberpunk"] .newspaper-outline-link,
+.app-shell[data-console-theme="cyberpunk"] .reading-brief-item,
+.app-shell[data-console-theme="cyberpunk"] .reading-signal-item {
+  border: 1px solid rgba(0, 255, 214, 0.14);
+  background: rgba(3, 8, 15, 0.56);
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-note-stat span,
+.app-shell[data-console-theme="cyberpunk"] .reading-brief-item span,
+.app-shell[data-console-theme="cyberpunk"] .reading-signal-item span {
+  color: #8fffe9;
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-note-stat strong,
+.app-shell[data-console-theme="cyberpunk"] .reading-brief-item strong,
+.app-shell[data-console-theme="cyberpunk"] .reading-signal-item strong,
+.app-shell[data-console-theme="cyberpunk"] .newspaper-outline-link {
+  color: #f4fffb;
+}
+
+.app-shell[data-console-theme="cyberpunk"] .newspaper-outline-link:hover {
+  border-color: rgba(0, 255, 214, 0.34);
+  background: rgba(0, 255, 214, 0.1);
+  box-shadow: 0 0 20px rgba(0, 255, 214, 0.08);
 }
 
 .app-shell[data-console-theme="cyberpunk"] .digest-block-h1,
@@ -3305,6 +3519,29 @@ code {
   text-transform: uppercase;
 }
 
+.reading-home-ledger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.reading-home-ledger span,
+.reading-focus-meta span,
+.reading-recent-meta span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 255, 214, 0.12);
+  background: rgba(0, 255, 214, 0.06);
+  color: #8fffe9;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .reading-home-feature {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
@@ -3335,6 +3572,19 @@ code {
   line-height: 1.15;
 }
 
+.reading-feature-kicker {
+  margin: 0 0 10px;
+  color: #ff93ca;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.reading-feature-summary {
+  max-width: 46rem;
+}
+
 .reading-feature-main p,
 .reading-recent-card p {
   margin: 12px 0 0;
@@ -3349,8 +3599,53 @@ code {
   text-transform: uppercase;
 }
 
+.reading-brief-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.reading-brief-item,
+.reading-signal-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid rgba(0, 255, 214, 0.12);
+  border-radius: 16px;
+  background: rgba(3, 9, 18, 0.32);
+}
+
+.reading-brief-item span,
+.reading-signal-item span {
+  color: var(--color-subtle);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reading-brief-item strong,
+.reading-signal-item strong {
+  color: #f7fffb;
+  line-height: 1.45;
+}
+
+.reading-focus-copy {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.reading-focus-meta,
+.reading-recent-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .reading-feature-aside,
 .reading-focus-list,
+.reading-signal-list,
 .search-toolbar {
   display: grid;
   gap: 12px;

@@ -4,6 +4,15 @@ import {
   installConsoleApiMocks
 } from "./console-fixtures";
 
+const digestReferences = [
+  {
+    id: "linux-do-topic-1",
+    title: "线程 · 自动化工作流 速递",
+    url: "https://linux.do/t/123456",
+    sourceLabel: "linux.do"
+  }
+];
+
 async function setupConsole(
   page: Parameters<typeof installConsoleApiMocks>[0],
   options?: {
@@ -91,6 +100,7 @@ async function setupConsole(
         itemCount: 5
       }
     ],
+    references: digestReferences,
     markdown: `# Linux.do 晨报
 
 > 上海 · 周四晨报
@@ -161,6 +171,8 @@ test.describe("myOpenclaw reading hub", () => {
     await expect(page.locator(".reading-home-hero").getByText("今日头版", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "打开正文晨读" })).toBeVisible();
     await expect(page.getByText("继续跟踪", { exact: true })).toBeVisible();
+    await expect(page.getByText("近期主题地图", { exact: true })).toBeVisible();
+    await expect(page.getByText("来源分布", { exact: true })).toBeVisible();
   });
 
   test("archive view keeps digest archive reading flow available", async ({ page }) => {
@@ -178,6 +190,27 @@ test.describe("myOpenclaw reading hub", () => {
     await expect(page.locator(".digest-reader-rail-list")).toBeVisible();
     await expect(page.locator(".newspaper-shell[data-digest-style='cyber-gazette']")).toBeVisible();
     await expect(page.locator(".newspaper-shell")).toContainText("Linux.do 晨报");
+    await expect(page.getByText("版面导览", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "今日概览" })).toBeVisible();
+    await expect(page.getByText("读完下一步", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "按主题继续检索" })).toBeVisible();
+  });
+
+  test("archive reading view surfaces original references", async ({ page }) => {
+    await setupConsole(page);
+    await page.goto("/");
+
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "归档" })
+      .click();
+
+    await expect(page.getByText("原文跳转")).toBeVisible();
+    const referenceCard = page.locator(".newspaper-reference-card").first();
+    await expect(referenceCard).toBeVisible();
+    await expect(referenceCard).toHaveAttribute("href", digestReferences[0].url);
+    await expect(referenceCard).toHaveAttribute("target", "_blank");
+    await expect(referenceCard).toContainText(digestReferences[0].title);
   });
 
   test("search view and system entry stay accessible after scope convergence", async ({
@@ -206,5 +239,16 @@ test.describe("myOpenclaw reading hub", () => {
     await page.getByRole("button", { name: "查看归档", exact: true }).click();
     await expect(page.locator("h1").filter({ hasText: "归档" })).toBeVisible();
     await expect(page.locator(".newspaper-shell")).toContainText("Linux.do 晨报");
+  });
+
+  test("archive reading flow can jump into search and keep topic context", async ({ page }) => {
+    await setupConsole(page);
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "查看归档", exact: true }).click();
+    await page.getByRole("button", { name: "按主题继续检索" }).click();
+
+    await expect(page.locator("h1").filter({ hasText: "检索" })).toBeVisible();
+    await expect(page.locator(".search-input")).toHaveValue("AI编程自动化");
   });
 });

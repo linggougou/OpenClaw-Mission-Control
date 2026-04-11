@@ -11,11 +11,7 @@ function printUsage() {
 
 function parseArgs(argv) {
   const args = [...argv];
-  const filePath = args.shift();
-
-  if (!filePath) {
-    throw new Error("缺少日报文件路径。");
-  }
+  let filePath = "";
 
   let mode = "inbox";
   let baseUrl = process.env.MISSION_CONTROL_BASE_URL?.trim() || "http://127.0.0.1:4311";
@@ -65,7 +61,20 @@ function parseArgs(argv) {
       continue;
     }
 
+    if (!current.startsWith("-") && !filePath) {
+      filePath = current;
+      continue;
+    }
+
+    if (!current.startsWith("-") && filePath) {
+      throw new Error(`重复提供日报文件路径：${current}`);
+    }
+
     throw new Error(`不支持的参数：${current}`);
+  }
+
+  if (!filePath) {
+    throw new Error("缺少日报文件路径。");
   }
 
   return {
@@ -148,6 +157,45 @@ function normalizeSources(frontmatter, sourceLabels) {
   }));
 }
 
+function normalizeReferences(frontmatter) {
+  const rawValue =
+    typeof frontmatter.references === "string" && frontmatter.references.trim()
+      ? frontmatter.references
+      : typeof frontmatter.originalPosts === "string" && frontmatter.originalPosts.trim()
+        ? frontmatter.originalPosts
+        : "";
+
+  if (rawValue) {
+    try {
+      const parsed = JSON.parse(rawValue);
+
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((entry) => {
+            const url = String(entry?.url ?? "").trim();
+
+            if (!url) {
+              return null;
+            }
+
+            return {
+              id: entry?.id ? String(entry.id).trim() : undefined,
+              url,
+              title: entry?.title ? String(entry.title).trim() : undefined,
+              sourceId: entry?.sourceId ? String(entry.sourceId).trim() : undefined,
+              sourceLabel: entry?.sourceLabel ? String(entry.sourceLabel).trim() : undefined
+            };
+          })
+          .filter(Boolean);
+      }
+    } catch {
+      // Ignore invalid JSON, server will fall back if needed.
+    }
+  }
+
+  return [];
+}
+
 function buildDigestPayload(filePath, raw) {
   const basename = path.basename(filePath, path.extname(filePath));
   const { frontmatter, markdown } = parseFrontmatter(raw);
@@ -165,6 +213,7 @@ function buildDigestPayload(filePath, raw) {
     keyTopics,
     dateline: (frontmatter.dateline ?? "归档版").trim(),
     sources: normalizeSources(frontmatter, sourceLabels),
+    references: normalizeReferences(frontmatter),
     markdown
   };
 

@@ -262,9 +262,22 @@ export const DailyDigestArchiveSourceSchema = z.object({
 });
 export type DailyDigestArchiveSource = z.infer<typeof DailyDigestArchiveSourceSchema>;
 
+export const DailyDigestReferenceSchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  url: z.string().url(),
+  title: z.string().trim().min(1).optional(),
+  sourceId: z.string().trim().min(1).optional(),
+  sourceLabel: z.string().trim().min(1).optional()
+});
+export type DailyDigestReference = z.infer<typeof DailyDigestReferenceSchema>;
+
 export const DailyDigestArchiveDetailSchema = DailyDigestArchiveListItemSchema.extend({
   markdown: z.string(),
-  sources: z.array(DailyDigestArchiveSourceSchema)
+  sources: z.array(DailyDigestArchiveSourceSchema),
+  references: z
+    .array(DailyDigestReferenceSchema)
+    .optional()
+    .default([])
 });
 export type DailyDigestArchiveDetail = z.infer<typeof DailyDigestArchiveDetailSchema>;
 

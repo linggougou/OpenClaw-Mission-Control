@@ -56,6 +56,22 @@
         "itemCount": 4
       }
     ],
+    "references": [
+      {
+        "id": "linux-do-ccg-v1755",
+        "title": "【开源】CCG v1.7.55：Claude Code 编排三 CLI 协作",
+        "url": "https://linux.do/t/123456",
+        "sourceId": "linux.do",
+        "sourceLabel": "linux.do"
+      },
+      {
+        "id": "github-auto-dev",
+        "title": "让 AI 24 小时自动写代码：开源工具 autodev",
+        "url": "https://github.com/example/autodev",
+        "sourceId": "github",
+        "sourceLabel": "GitHub"
+      }
+    ],
     "markdown": "# 4 月 9 日晨报\n\n## 今日概览\n\n- 第一条\n- 第二条\n"
   }
 }
@@ -87,7 +103,18 @@
 - 每期日报落为一个 Markdown 文件
 - 元数据放在 frontmatter 中
 - `sources` 以单行 JSON 持久化，确保来源计数可完整读回
+- `references` 以单行 JSON 持久化，承载“一个日报对应多条原帖链接”的结构化跳转线索
 - inbox 文件吸收失败时移动到 failed 目录，避免阻塞后续日报处理
+
+## 原帖跳转协议补充
+
+- `references` 是 detail 级字段，不放入列表项。
+- `references` 每一项建议包含：
+  - `id`：稳定标识
+  - `title`：原帖标题
+  - `url`：可直接跳转的原帖链接
+  - `sourceId` / `sourceLabel`：可选，用于和 `sources` 聚合信息建立映射
+- 如果 `openclaw` 还没升级到输出 `references`，至少应在 Markdown 的 `## 原文线索` 或 `## 原帖链接` 小节中写出 `- [标题](url)`，这样 `myOpenclaw` 可以做兼容提取。
 
 ## 设计取舍
 
